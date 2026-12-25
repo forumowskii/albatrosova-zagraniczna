@@ -12,7 +12,6 @@ import express from 'express';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
-import { createServer as createViteServer } from 'vite';
 import GtfsRealtimeBindings from 'gtfs-realtime-bindings';
 import AdmZip from 'adm-zip';
 import { execFile } from 'child_process';
@@ -4713,7 +4712,7 @@ async function startServer() {
 
   // Vite middleware for development or Static Asset serving in Production
   if (process.env.NODE_ENV !== 'production') {
-    const vite = await createViteServer({
+    const { createServer: createViteServer } = await import('vite'); const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false },
       appType: 'spa',
     });
