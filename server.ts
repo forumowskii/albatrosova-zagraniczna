@@ -433,8 +433,8 @@ async function startServer() {
           direction: gtfs.trip_headsign || 'N/A',
           headsign: gtfs.trip_headsign || 'N/A',
           destination: gtfs.trip_headsign || 'N/A',
-          bearing: typeof pos.bearing === 'number' ? pos.bearing : 0,
-          heading: typeof pos.bearing === 'number' ? pos.bearing : 0,
+          bearing: typeof pos.bearing === 'number' ? pos.bearing : null,
+          heading: typeof pos.bearing === 'number' ? pos.bearing : null,
           lat: coords[1],
           lng: coords[0],
           latitude: coords[1],
@@ -1530,8 +1530,16 @@ async function startServer() {
           headsign: headsign,
           destination: headsign,
           directionId: directionId,
-          bearing: typeof pos.bearing === 'number' ? pos.bearing : 0,
-          heading: typeof pos.bearing === 'number' ? pos.bearing : 0,
+          // GTFS-RT protobuf decodes a missing bearing as 0 — treat 0 as
+          // absent and derive the direction from the trip GTFS shape.
+          bearing: (typeof pos.bearing === 'number' && pos.bearing !== 0) ? pos.bearing
+            : shapeBearingAt(
+                (directionId === '1' ? routeObj.direction1?.path : routeObj.direction0?.path) || routeObj.path,
+                lat, lng),
+          heading: (typeof pos.bearing === 'number' && pos.bearing !== 0) ? pos.bearing
+            : shapeBearingAt(
+                (directionId === '1' ? routeObj.direction1?.path : routeObj.direction0?.path) || routeObj.path,
+                lat, lng),
           lat: lat,
           lng: lng,
           latitude: lat,
@@ -2358,11 +2366,15 @@ async function startServer() {
     }
 
     const ico = String(t.ico || '');
-    let bearing = 0;
+    let bearing: number | null = null;
     const isStanding = ico.includes('stoji') || ico.includes('stop');
     const degMatch = ico.match(/a_(\d+)\.png/i) || ico.match(/_(\d+)\.png/i) || ico.match(/(\d{1,3})\.png/i);
-    if (degMatch) {
-      bearing = parseInt(degMatch[1], 10);
+    if (degMatch && !isStanding) {
+      // MPVnet icon angle uses the mathematical convention (0 = east,
+      // counter-clockwise, 30-degree steps) — convert to a compass bearing.
+      // Verified live 2026-12-25 against direction to the next stop:
+      // median error 23 deg for 90-angle vs 103 deg for the raw angle.
+      bearing = ((90 - parseInt(degMatch[1], 10)) % 360 + 360) % 360;
     }
 
     let delayMinutes = 0;
@@ -3550,7 +3562,7 @@ async function startServer() {
     tmb: { vehicles: [], timestamp: 0 }
   };
   // Last reported position per GPS vehicle, to derive bearing/speed between polls.
-  const bcnPrevPositions = new Map<string, { lat: number; lng: number; ts: number; bearing: number }>();
+  const bcnPrevPositions = new Map<string, { lat: number; lng: number; ts: number; bearing: number | null }>();
 
   function bcnInBbox(lat: number, lng: number): boolean {
     return lat >= BCN_BBOX.minLat && lat <= BCN_BBOX.maxLat && lng >= BCN_BBOX.minLng && lng <= BCN_BBOX.maxLng;
@@ -3560,14 +3572,46 @@ async function startServer() {
     const dx = (lng2 - lng1) * Math.cos((lat1 * Math.PI) / 180);
     return Math.round(((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360);
   }
+  // Bearing along a GTFS shape at the point closest to (lat,lng): direction
+  // of the nearest shape segment, so the arrow follows the route geometry
+  // instead of a straight line to the next stop. null when the vehicle is
+  // too far from the shape for the segment direction to be credible.
+  function shapeBearingAt(
+    pathPts: [number, number][] | undefined | null, lat: number, lng: number
+  ): number | null {
+    if (!pathPts || pathPts.length < 2) return null;
+    const cosLat = Math.cos((lat * Math.PI) / 180);
+    let bestDist2 = Infinity;
+    let bestBearing: number | null = null;
+    for (let i = 0; i < pathPts.length - 1; i++) {
+      const [aLat, aLng] = pathPts[i];
+      const [bLat, bLng] = pathPts[i + 1];
+      const segDy = bLat - aLat;
+      const segDx = (bLng - aLng) * cosLat;
+      const segLen2 = segDy * segDy + segDx * segDx;
+      if (segLen2 === 0) continue;
+      const t = Math.min(1, Math.max(0,
+        (((lat - aLat) * segDy) + ((lng - aLng) * cosLat * segDx)) / segLen2));
+      const pLat = aLat + segDy * t;
+      const pLng = aLng + (bLng - aLng) * t;
+      const dDy = (lat - pLat) * 111320;
+      const dDx = (lng - pLng) * 111320 * cosLat;
+      const dist2 = dDy * dDy + dDx * dDx;
+      if (dist2 < bestDist2) {
+        bestDist2 = dist2;
+        bestBearing = Math.round(((Math.atan2(segDx, segDy) * 180) / Math.PI + 360) % 360);
+      }
+    }
+    return bestDist2 <= 300 * 300 ? bestBearing : null;
+  }
   function bcnDistanceM(lat1: number, lng1: number, lat2: number, lng2: number): number {
     const dy = (lat2 - lat1) * 111320;
     const dx = (lng2 - lng1) * 111320 * Math.cos((lat1 * Math.PI) / 180);
     return Math.hypot(dx, dy);
   }
-  function bcnMotion(id: string, lat: number, lng: number, tsMs: number): { bearing: number; speed: number } {
+  function bcnMotion(id: string, lat: number, lng: number, tsMs: number): { bearing: number | null; speed: number } {
     const prev = bcnPrevPositions.get(id);
-    let bearing = prev?.bearing ?? 0;
+    let bearing: number | null = prev?.bearing ?? null;
     let speed = 0;
     if (prev && tsMs > prev.ts) {
       const dist = bcnDistanceM(prev.lat, prev.lng, lat, lng);
@@ -3587,7 +3631,7 @@ async function startServer() {
   function bcnVehicle(base: Record<string, any>): any {
     return {
       brigade: '', brygada: '', delayMinutes: 0, delaySeconds: 0, speed: 0,
-      bearing: 0, direction: 'N/A', headsign: 'N/A', destination: 'N/A',
+      bearing: null, direction: 'N/A', headsign: 'N/A', destination: 'N/A',
       statusState: 'punktualny', wheelchairRamp: false, airConditioning: false,
       hasUsb: false, transportBicycles: false, cityName: 'Barcelona',
       regionId: 'barcelona', isNoCourse: false, isOffline: false,
@@ -3595,7 +3639,7 @@ async function startServer() {
       updatedAt: new Date().toISOString(),
       ...base,
       latitude: base.lat, longitude: base.lng,
-      heading: base.bearing ?? 0,
+      heading: base.bearing ?? null,
       estimated: base.sourceQuality === 'estimated'
     };
   }
@@ -4050,7 +4094,8 @@ async function startServer() {
         sideNumber, speed, delayMinutes: delayMin, delaySeconds: delaySec,
         statusState: bcnStatusState(delayMin),
         direction: trip.headsign || 'N/A', headsign: trip.headsign || 'N/A', destination: trip.headsign || 'N/A',
-        bearing: distM > 20 ? bcnBearing(fromStop.lat, fromStop.lng, toStop.lat, toStop.lng) : 0,
+        bearing: shapeBearingAt(staticData.ambShapes.get(trip.shapeId), lat, lng)
+          ?? (distM > 20 ? bcnBearing(fromStop.lat, fromStop.lng, toStop.lat, toStop.lng) : null),
         lat, lng, carrier: operator, operator,
         companyCode: 'AMB', organizerCode: 'AMB', customColor: route.color,
         source: 'amb', sourceQuality: 'estimated',
@@ -4283,7 +4328,8 @@ async function startServer() {
         sideNumber: '', speed, delayMinutes: delayMin, delaySeconds: delaySec ?? 0,
         statusState: bcnStatusState(delayMin),
         direction: trip.headsign || 'N/A', headsign: trip.headsign || 'N/A', destination: trip.headsign || 'N/A',
-        bearing: distM > 20 ? bcnBearing(fromStop.lat, fromStop.lng, toStop.lat, toStop.lng) : 0,
+        bearing: shapeBearingAt(pattern.shape, lat, lng)
+          ?? (distM > 20 ? bcnBearing(fromStop.lat, fromStop.lng, toStop.lat, toStop.lng) : null),
         lat, lng, carrier: 'TMB', operator: 'TMB',
         companyCode: 'TMB', organizerCode: 'TMB', customColor: route.color,
         source: 'tmb', sourceQuality: 'estimated',

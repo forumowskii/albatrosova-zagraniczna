@@ -2343,6 +2343,7 @@ export default function LiveMap({
     const isMilano = selectedCity === 'Milano' || selectedVehicle?.cityName === 'Milano' || selectedVehicle?.regionId === 'milano' || String(selectedVehicle?.id || '').startsWith('MIL_') || String(selectedVehicle?.id || '').startsWith('MILANO_');
     const isOstrava = selectedCity === 'Ostrawa' || selectedVehicle?.cityName === 'Ostrawa' || selectedVehicle?.regionId === 'ostrava' || String(selectedVehicle?.id || '').startsWith('OST_') || String(selectedVehicle?.id || '').startsWith('OSTRAVA_');
     const isVienna = selectedCity === 'Wiedeń' || selectedVehicle?.cityName === 'Wiedeń' || selectedVehicle?.cityName === 'Wien' || selectedVehicle?.regionId === 'vienna' || String(selectedVehicle?.id || '').startsWith('WIEN_') || String(selectedVehicle?.id || '').startsWith('VIENNA_');
+    const isBarcelona = selectedCity === 'Barcelona' || selectedVehicle?.cityName === 'Barcelona' || selectedVehicle?.regionId === 'barcelona' || String(selectedVehicle?.id || '').startsWith('BCN_');
 
     const trip = selectedVehicle?.tripId || selectedCourse?.tripId || '';
     const dir = selectedVehicle?.direction || selectedCourse?.direction || '';
@@ -2376,6 +2377,8 @@ export default function LiveMap({
       fetchUrl = `/api/vienna/route-shape?lineId=${encodeURIComponent(cleanLine.replace(/^WIEN_/i, '').replace(/^VIENNA_/i, ''))}`;
     } else if (isPrague) {
       fetchUrl = `/api/golemio/route-shape?lineId=${encodeURIComponent(cleanLine)}&tripId=${encodeURIComponent(trip)}&direction=${encodeURIComponent(dir)}`;
+    } else if (isBarcelona) {
+      fetchUrl = `/api/barcelona/route-shape?lineId=${encodeURIComponent(cleanLine)}&tripId=${encodeURIComponent(trip)}&direction=${encodeURIComponent(dir)}`;
     }
 
     if (fetchUrl) {
@@ -8973,10 +8976,9 @@ export default function LiveMap({
       GLOBAL_REAL_SHAPES_CACHE[cacheKey] = alignedCachedCoords;
       drawPolyline(alignedCachedCoords);
     } else {
-      // Draw fallback path for immediate visual feedback
-      if (alignedInitialPath.length > 0) {
-        drawPolyline(alignedInitialPath);
-      }
+      // Route line comes only from the GTFS shape fetched below — never
+      // draw a generated straight stop-to-stop path while waiting for it.
+      void alignedInitialPath;
 
       // Fetch the highly detailed real-world shape from the shapes API in the background using singleton index fetcher
       const fetchAndSetRealShape = async () => {
@@ -9162,6 +9164,36 @@ export default function LiveMap({
             return;
           }
 
+          // 0. Barcelona Route Shape & Stop Model Lookup
+          const isBarcelonaLine = selectedCity === 'Barcelona' || (selectedVehicle && (selectedVehicle.cityName === 'Barcelona' || selectedVehicle.regionId === 'barcelona' || String(selectedVehicle.id || '').startsWith('BCN_')));
+          if (!finalCoords && isBarcelonaLine) {
+            try {
+              const barcelonaTrip = targetTripId || selectedVehicle?.tripId || '';
+              const barcelonaDir = resolvedDir || (selectedVehicle && (selectedVehicle.direction || (selectedVehicle as any).destination || (selectedVehicle as any).headsign)) || '';
+              const barcelonaRes = await fetch(`/api/barcelona/route-shape?lineId=${encodeURIComponent(targetRouteId)}&tripId=${encodeURIComponent(barcelonaTrip)}&direction=${encodeURIComponent(barcelonaDir)}`);
+              if (barcelonaRes.ok && isSubscribed) {
+                const barcelonaData = await barcelonaRes.json().catch(() => null);
+                if (barcelonaData && Array.isArray(barcelonaData.path) && barcelonaData.path.length >= 2) {
+                  finalCoords = barcelonaData.path;
+                  if (Array.isArray(barcelonaData.stops) && barcelonaData.stops.length > 0) {
+                    setActivePragueRouteStops(barcelonaData.stops);
+                  }
+                  shapeDebug.log('success', 'LiveMap', `Barcelona GTFS route shape dla ${targetRouteId} (${barcelonaData.path.length} pkt)`, targetRouteId);
+                }
+              }
+            } catch (e) {}
+
+            if (finalCoords) {
+              cachedRealShapesRef.current[cacheKey] = finalCoords;
+              GLOBAL_REAL_SHAPES_CACHE[cacheKey] = finalCoords;
+              drawPolyline(finalCoords);
+            }
+            if (isSubscribed) {
+              setIsRouteLoading(false);
+            }
+            return;
+          }
+
           // 0. Prague (PID) Route Shape & Stop Model Lookup
           const isPragueLine = targetRouteId.toUpperCase().startsWith('PID_') ||
             selectedCity === 'Praha' ||
@@ -9204,8 +9236,9 @@ export default function LiveMap({
             drawPolyline(alignedFinalCoords);
             shapeDebug.log('success', 'LiveMap', `Narysowano kształt ${alignedFinalCoords.length} punktów GPS na mapie dla linii #${targetRouteId} (${resolvedDir})`, targetRouteId);
           } else {
-            drawPolyline(fallbackPath);
-            shapeDebug.log('warning', 'LiveMap', `Brak odpowiedniej geometrii shapes dla linii #${targetRouteId}. Rysowanie trasy z przystanków (fallback).`, targetRouteId);
+            // No GTFS shape for this line: draw no route line at all
+            // instead of inventing a straight stop-to-stop path.
+            shapeDebug.log('warning', 'LiveMap', `Brak geometrii shapes GTFS dla linii #${targetRouteId} — nie rysuję wygenerowanej trasy.`, targetRouteId);
           }
         } catch (err) {
           console.warn('Error downloading high-res line shape:', err);
@@ -9947,15 +9980,26 @@ export default function LiveMap({
       );
 
       // Calculate angle of movement for marker rotation
+      // Direction arrow only from a real bearing: API/GTFS-RT bearing,
+      // shape bearing from the server, or the movement-derived angle.
+      // Unknown direction (null, or legacy 0 on a standing vehicle) must
+      // not render as a fake north arrow.
       let vehicleComputedAngle = 0;
-      if (typeof vehicle.bearing === 'number' && !isNaN(vehicle.bearing)) {
-        vehicleComputedAngle = (vehicle.bearing % 360 + 360) % 360;
-      } else if (typeof (vehicle as any).heading === 'number' && !isNaN((vehicle as any).heading)) {
+      let hasVehicleAngle = false;
+      const validBearing = (b: any) =>
+        typeof b === 'number' && !isNaN(b) && (b !== 0 || (vehicle.speed || 0) > 0);
+      if (validBearing(vehicle.bearing)) {
+        vehicleComputedAngle = ((vehicle.bearing as number) % 360 + 360) % 360;
+        hasVehicleAngle = true;
+      } else if (validBearing((vehicle as any).heading)) {
         vehicleComputedAngle = ((vehicle as any).heading % 360 + 360) % 360;
-      } else if (typeof (vehicle as any).angle === 'number' && !isNaN((vehicle as any).angle)) {
+        hasVehicleAngle = true;
+      } else if (validBearing((vehicle as any).angle)) {
         vehicleComputedAngle = ((vehicle as any).angle % 360 + 360) % 360;
+        hasVehicleAngle = true;
       } else if (vehicleAnglesRef.current && typeof vehicleAnglesRef.current[vehicle.id] === 'number') {
         vehicleComputedAngle = vehicleAnglesRef.current[vehicle.id];
+        hasVehicleAngle = true;
       } else if (line && line.path && line.path.length >= 2 && vehicle.pathIndex !== undefined) {
         const idx = typeof vehicle.pathIndex === 'number' ? vehicle.pathIndex : 0;
         let nextIdx = vehicle.movingForward ? idx + 1 : idx - 1;
@@ -9969,14 +10013,17 @@ export default function LiveMap({
           const dx = (next[1] - curr[1]) * Math.cos((curr[0] * Math.PI) / 180);
           if (Math.abs(dy) > 0.000001 || Math.abs(dx) > 0.000001) {
             vehicleComputedAngle = (Math.atan2(dx, dy) * (180 / Math.PI) + 360) % 360;
+            hasVehicleAngle = true;
           }
         }
       }
 
-      vehicleAnglesRef.current[vehicle.id] = Math.round(vehicleComputedAngle);
+      if (hasVehicleAngle) {
+        vehicleAnglesRef.current[vehicle.id] = Math.round(vehicleComputedAngle);
+      }
 
       const isEstimated = (vehicle as any).sourceQuality === 'estimated' || (vehicle as any).estimated === true;
-      const visualState = `${isEstimated}_${isSimpleDot}_${vehicle.delayMinutes}_${vehicle.speed}_${zoom}_${roundMarkers}_${showSideNumber}_${showBrigadeNumber}_${showDelay}_${colorMarkersByDelay}_${dontMinimizeMarkers}_${invertedPunctuality}_${language}_${alwaysShowHoverInfo}_${showVehicleLabels}_${markerColor}_${selectedVehicleId || ''}_${isSelected ? 'sel' : 'not'}_${Math.round(vehicleComputedAngle)}_${vehicle.lat}_${vehicle.lng}`;
+      const visualState = `${isEstimated}_${isSimpleDot}_${vehicle.delayMinutes}_${vehicle.speed}_${zoom}_${roundMarkers}_${showSideNumber}_${showBrigadeNumber}_${showDelay}_${colorMarkersByDelay}_${dontMinimizeMarkers}_${invertedPunctuality}_${language}_${alwaysShowHoverInfo}_${showVehicleLabels}_${markerColor}_${selectedVehicleId || ''}_${isSelected ? 'sel' : 'not'}_${hasVehicleAngle ? Math.round(vehicleComputedAngle) : 'noangle'}_${vehicle.lat}_${vehicle.lng}`;
 
       let markerHtml = '';
       let iconSize: [number, number] = [80, 40];
@@ -10133,11 +10180,11 @@ export default function LiveMap({
             <!-- Teardrop shape pin pointing in the direction of travel -->
             <div class="relative w-9.5 h-9.5 flex items-center justify-center z-10">
               <!-- Shadow layer rotated/translated underneath the pin -->
-              <div class="absolute inset-0 bg-black/35 blur-[2.2px]" style="border-radius: 50% 50% 50% 0; transform: rotate(${angle + 135}deg) translate(2.5px, 2.5px);"></div>
+              <div class="absolute inset-0 bg-black/35 blur-[2.2px]" style="${hasVehicleAngle ? `border-radius: 50% 50% 50% 0; transform: rotate(${angle + 135}deg) translate(2.5px, 2.5px);` : 'border-radius: 50%; transform: translate(2.5px, 2.5px);'}"></div>
               
               <!-- Background droplet with darker border -->
               <div class="absolute inset-0 border-[2.8px]" 
-                   style="border-radius: 50% 50% 50% 0; background-color: ${markerColor}; border-color: ${darkerColor}; transform: rotate(${angle + 135}deg); ${isSelected ? `box-shadow: 0 0 12px ${markerColor}; border-color: #ffffff;` : ''}">
+                   style="${hasVehicleAngle ? `border-radius: 50% 50% 50% 0; transform: rotate(${angle + 135}deg);` : 'border-radius: 50%;'} background-color: ${markerColor}; border-color: ${darkerColor}; ${isSelected ? `box-shadow: 0 0 12px ${markerColor}; border-color: #ffffff;` : ''}">
               </div>
               
               <!-- Upright line name text inside -->
@@ -10228,6 +10275,7 @@ export default function LiveMap({
 
             <!-- Outer vehicle pill with solid background in vehicle color - perfectly self-expanding -->
             <div class="relative flex items-center justify-center gap-1.5 shadow-2xl h-[22px] px-2 rounded-lg text-[9.5px] font-extrabold whitespace-nowrap hover:scale-105 z-10 pointer-events-auto text-white ${extraPillStyle}" style="background-color: ${markerColor}; color: #ffffff !important; transform: scale(${scale}); transform-origin: center center; ${isSelected ? `border-color: ${markerColor}; box-shadow: 0 0 12px ${markerColor};` : ''}">
+              ${hasVehicleAngle ? `
               <!-- Directional arrow rotated by computed angle -->
               <div class="flex items-center justify-center shrink-0 text-white" style="transform: rotate(${angle}deg); transform-origin: center center; color: #ffffff !important;">
                 <svg class="h-3 w-3 transition-transform duration-300" fill="none" stroke="#ffffff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" style="color: #ffffff !important;">
@@ -10235,6 +10283,7 @@ export default function LiveMap({
                   <polyline points="19 12 12 5 5 12" stroke="#ffffff"></polyline>
                 </svg>
               </div>
+              ` : ''}
               
               <!-- Vehicle Icon (TRAM / BUS) or Solaris logo -->
               <div class="flex items-center justify-center shrink-0 text-white" style="color: #ffffff !important;">

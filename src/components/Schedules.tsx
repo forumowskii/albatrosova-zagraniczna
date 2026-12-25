@@ -566,26 +566,6 @@ export default function Schedules({
   // Line Selector States
   const schedulesSearchInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (schedulesSearchInputRef.current) {
-      schedulesSearchInputRef.current.focus();
-    }
-    const timer = setTimeout(() => {
-      if (schedulesSearchInputRef.current) {
-        schedulesSearchInputRef.current.focus();
-      }
-    }, 50);
-    const timer2 = setTimeout(() => {
-      if (schedulesSearchInputRef.current) {
-        schedulesSearchInputRef.current.focus();
-      }
-    }, 150);
-    return () => {
-      clearTimeout(timer);
-      clearTimeout(timer2);
-    };
-  }, []);
-
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedLine, setSelectedLine] = useState<any | null>(null);
   const [selectedDirection, setSelectedDirection] = useState<0 | 1>(0); // 0 = TAM, 1 = POWRÓT
@@ -3072,7 +3052,6 @@ export default function Schedules({
                   <Search className="absolute left-3 top-2.5 h-4 w-4 text-zinc-500" />
                   <input
                     ref={schedulesSearchInputRef}
-                    autoFocus
                     type="text"
                     placeholder={st('Wpisz numer linii...', 'Search line number...', 'Zadejte číslo linky...')}
                     value={searchQuery}
