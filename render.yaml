@@ -1,0 +1,19 @@
+# Render Blueprint — serwer API Albatrosovej zagranicznej (darmowy plan, bez karty).
+# Deploy: render.com -> New -> Blueprint -> repo forumowskii/albatrosova-zagraniczna.
+# Po deployu ustaw w repo GitHub zmienną VITE_API_BASE na adres usługi
+# (np. https://albatrosova-zagraniczna-api.onrender.com) i przebuduj Pages.
+services:
+  - type: web
+    name: albatrosova-zagraniczna-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: GOLEMIO_API_KEY
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false

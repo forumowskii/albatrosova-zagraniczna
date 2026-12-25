@@ -20,7 +20,8 @@ import zlib from 'zlib';
 // Secrets come from the environment only (see .env.example). Never hardcode.
 const GOLEMIO_API_KEY = process.env.GOLEMIO_API_KEY || '';
 // Local vault proxy (custom.golemio connector) injects the key; no key in .env needed.
-const GOLEMIO_BASE = process.env.GOLEMIO_BASE_URL || 'http://127.0.0.1:18080';
+// On a public host set GOLEMIO_API_KEY and talk to Golemio directly.
+const GOLEMIO_BASE = process.env.GOLEMIO_BASE_URL || (GOLEMIO_API_KEY ? 'https://api.golemio.cz' : 'http://127.0.0.1:18080');
 const GOLEMIO_READY = Boolean(GOLEMIO_API_KEY || GOLEMIO_BASE);
 
 // Backup/cached vehicle data older than this is never served as live.
