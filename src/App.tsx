@@ -5006,7 +5006,7 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
                         Metropolitana (M1, M2, M3, M4, M5) • Tramwaje • Trolejbusy • Autobusy
                       </span>
                       <span className="text-[10px] font-bold text-amber-500 leading-tight mt-0.5">
-                        {language === 'pl' ? 'Odjazdy realtime tak — GPS pojazdów Wiener Linien nie publikuje' : language === 'cs' ? 'Odjezdy v reálném čase ano — GPS vozidel Wiener Linien nezveřejňuje' : 'Realtime departures yes — Wiener Linien publishes no vehicle GPS'}
+                        {language === 'pl' ? 'Czasy oczekiwania realtime tak (GiroMilano) — GPS pojazdów ATM nie publikuje' : language === 'cs' ? 'Čekací doby v reálném čase ano (GiroMilano) — GPS vozidel ATM nezveřejňuje' : 'Realtime waiting times yes (GiroMilano) — ATM publishes no vehicle GPS'}
                       </span>
                     </div>
                   </div>
