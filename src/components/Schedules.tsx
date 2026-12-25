@@ -3070,49 +3070,6 @@ export default function Schedules({
             {/* Main Categories matching the requested image layout */}
             <div className="space-y-8 max-w-3xl mx-auto w-full text-left">
 
-              {/* Ostrava Quick Navigation Buttons */}
-              {(selectedCity === 'Ostrawa' || (selectedAgency as string) === 'ostrava' || selectedAgency === 'all') && (
-                <div className="mb-6 w-full scroll-mt-20">
-                  <p className={`text-[11px] uppercase tracking-wider font-extrabold mb-2.5 ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
-                    {st('Szybka nawigacja po kategoriach (DPO & ODIS Ostrawa):', 'Quick category navigation (DPO & ODIS Ostrava):', 'Rychlá navigace po kategoriích (DPO & ODIS Ostrava):')}
-                  </p>
-                  <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-none -mx-4 px-4 sm:mx-0 sm:px-0">
-                    {ostravaCategories.map((cat) => {
-                      const routes = ostravaCategorizedAndFiltered[cat.id];
-                      const hasRoutes = routes && routes.length > 0;
-                      if (!hasRoutes) return null;
-
-                      const Icon = cat.icon;
-                      return (
-                        <button
-                          key={cat.id}
-                          onClick={() => {
-                            const element = document.getElementById(cat.id);
-                            if (element) {
-                              element.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                            }
-                          }}
-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all border shadow-sm cursor-pointer hover:scale-102 active:scale-98 shrink-0 ${
-                            isLight
-                              ? 'bg-white border-zinc-200 text-zinc-700 hover:bg-slate-50 hover:border-zinc-300'
-                              : 'bg-[#111318] border-zinc-800 text-zinc-300 hover:bg-zinc-850 hover:border-zinc-750'
-                          }`}
-                        >
-                          <span className={`w-2 h-2 rounded-full ${cat.color}`} />
-                          <Icon className="w-3.5 h-3.5" />
-                          <span>{st(cat.labelPl, cat.labelEn, cat.labelCs)}</span>
-                          <span className={`text-[9px] px-1 py-0.2 rounded-md ${
-                            isLight ? 'bg-zinc-100 text-zinc-600' : 'bg-zinc-800/60 text-zinc-400'
-                          }`}>
-                            {routes.length}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
               {/* Ostrava Categories List */}
               {(selectedCity === 'Ostrawa' || (selectedAgency as string) === 'ostrava' || selectedAgency === 'all') && ostravaCategories.map((cat) => {
                 const routes = ostravaCategorizedAndFiltered[cat.id];
@@ -3150,9 +3107,8 @@ export default function Schedules({
                               });
                               setSelectedVariantId('variant-0');
                             }}
-                            style={{ borderColor: effColor, color: effColor }}
                             className={`h-11 rounded-lg flex items-center justify-center font-black text-xs transition-all duration-200 border-2 shadow hover:scale-105 active:scale-95 cursor-pointer relative select-none ${
-                              isLight ? 'bg-white hover:bg-slate-50' : 'bg-[#111318]'
+                              isLight ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800' : 'bg-[#111318] border-zinc-700 text-zinc-100'
                             }`}
                             title={`Linka ${route.name} - ${route.title || ''}`}
                           >
@@ -3164,49 +3120,6 @@ export default function Schedules({
                   </div>
                 );
               })}
-
-              {/* Vienna Quick Navigation Buttons */}
-              {(selectedCity === 'Wiedeń' || selectedCity === 'Wien' || selectedAgency === 'vienna' || selectedAgency === 'all') && (
-                <div className="mb-6 w-full scroll-mt-20">
-                  <p className={`text-[11px] uppercase tracking-wider font-extrabold mb-2.5 ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
-                    {st('Szybka nawigacja po kategoriach (Wiener Linien):', 'Quick category navigation (Wiener Linien):', 'Rychlá navigace po kategoriích (Wiener Linien):')}
-                  </p>
-                  <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-none -mx-4 px-4 sm:mx-0 sm:px-0">
-                    {viennaCategories.map((cat) => {
-                      const routes = viennaCategorizedAndFiltered[cat.id];
-                      const hasRoutes = routes && routes.length > 0;
-                      if (!hasRoutes) return null;
-
-                      const Icon = cat.icon;
-                      return (
-                        <button
-                          key={cat.id}
-                          onClick={() => {
-                            const element = document.getElementById(cat.id);
-                            if (element) {
-                              element.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                            }
-                          }}
-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all border shadow-sm cursor-pointer hover:scale-102 active:scale-98 shrink-0 ${
-                            isLight
-                              ? 'bg-white border-zinc-200 text-zinc-700 hover:bg-slate-50 hover:border-zinc-300'
-                              : 'bg-[#111318] border-zinc-800 text-zinc-300 hover:bg-zinc-850 hover:border-zinc-750'
-                          }`}
-                        >
-                          <span className={`w-2 h-2 rounded-full ${cat.color}`} />
-                          <Icon className="w-3.5 h-3.5" />
-                          <span>{st(cat.labelPl, cat.labelEn, cat.labelCs)}</span>
-                          <span className={`text-[9px] px-1 py-0.2 rounded-md ${
-                            isLight ? 'bg-zinc-100 text-zinc-600' : 'bg-zinc-800/60 text-zinc-400'
-                          }`}>
-                            {routes.length}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
 
               {/* Vienna Categories List */}
               {(selectedCity === 'Wiedeń' || selectedCity === 'Wien' || selectedAgency === 'vienna' || selectedAgency === 'all') && viennaCategories.map((cat) => {
@@ -3246,14 +3159,13 @@ export default function Schedules({
                               });
                               setSelectedVariantId('variant-0');
                             }}
-                            style={{ borderColor: effColor, color: effColor }}
                             className={isMetro ? (
                               `h-16 rounded-xl flex flex-col items-center justify-center font-black transition-all duration-200 border-2 shadow hover:scale-105 active:scale-95 cursor-pointer relative select-none p-2 ${
-                                isLight ? 'bg-white hover:bg-slate-50' : 'bg-[#111318]'
+                                isLight ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800' : 'bg-[#111318] border-zinc-700 text-zinc-100'
                               }`
                             ) : (
                               `h-11 rounded-lg flex items-center justify-center font-black text-xs transition-all duration-200 border-2 shadow hover:scale-105 active:scale-95 cursor-pointer relative select-none ${
-                                isLight ? 'bg-white hover:bg-slate-50' : 'bg-[#111318]'
+                                isLight ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800' : 'bg-[#111318] border-zinc-700 text-zinc-100'
                               }`
                             )}
                             title={`Linie ${route.name} - ${route.title || ''}`}
@@ -3273,49 +3185,6 @@ export default function Schedules({
                   </div>
                 );
               })}
-
-              {/* Rome Quick Navigation Buttons */}
-              {(selectedCity === 'Roma' || selectedAgency === 'rome' || selectedAgency === 'all') && (
-                <div className="mb-6 w-full scroll-mt-20">
-                  <p className={`text-[11px] uppercase tracking-wider font-extrabold mb-2.5 ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
-                    {st('Szybka nawigacja po kategoriach (ATAC Roma):', 'Quick category navigation (ATAC Roma):', 'Rychlá navigace po kategoriích (ATAC Roma):')}
-                  </p>
-                  <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-none -mx-4 px-4 sm:mx-0 sm:px-0">
-                    {romeCategories.map((cat) => {
-                      const routes = romeCategorizedAndFiltered[cat.id];
-                      const hasRoutes = routes && routes.length > 0;
-                      if (!hasRoutes) return null;
-
-                      const Icon = cat.icon;
-                      return (
-                        <button
-                          key={cat.id}
-                          onClick={() => {
-                            const element = document.getElementById(cat.id);
-                            if (element) {
-                              element.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                            }
-                          }}
-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all border shadow-sm cursor-pointer hover:scale-102 active:scale-98 shrink-0 ${
-                            isLight
-                              ? 'bg-white border-zinc-200 text-zinc-700 hover:bg-slate-50 hover:border-zinc-300'
-                              : 'bg-[#111318] border-zinc-800 text-zinc-300 hover:bg-zinc-850 hover:border-zinc-750'
-                          }`}
-                        >
-                          <span className={`w-2 h-2 rounded-full ${cat.color}`} />
-                          <Icon className="w-3.5 h-3.5" />
-                          <span>{st(cat.labelPl, cat.labelEn, cat.labelCs)}</span>
-                          <span className={`text-[9px] px-1 py-0.2 rounded-md ${
-                            isLight ? 'bg-zinc-100 text-zinc-600' : 'bg-zinc-800/60 text-zinc-400'
-                          }`}>
-                            {routes.length}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
 
               {/* Rome Categories List */}
               {(selectedCity === 'Roma' || selectedAgency === 'rome' || selectedAgency === 'all') && romeCategories.map((cat) => {
@@ -3355,14 +3224,13 @@ export default function Schedules({
                               });
                               setSelectedVariantId('variant-0');
                             }}
-                            style={{ borderColor: effColor, color: effColor }}
                             className={isMetro ? (
                               `h-16 rounded-xl flex flex-col items-center justify-center font-black transition-all duration-200 border-2 shadow hover:scale-105 active:scale-95 cursor-pointer relative select-none p-2 ${
-                                isLight ? 'bg-white hover:bg-slate-50' : 'bg-[#111318]'
+                                isLight ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800' : 'bg-[#111318] border-zinc-700 text-zinc-100'
                               }`
                             ) : (
                               `h-11 rounded-lg flex items-center justify-center font-black text-xs transition-all duration-200 border-2 shadow hover:scale-105 active:scale-95 cursor-pointer relative select-none ${
-                                isLight ? 'bg-white hover:bg-slate-50' : 'bg-[#111318]'
+                                isLight ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800' : 'bg-[#111318] border-zinc-700 text-zinc-100'
                               }`
                             )}
                             title={`Linea ${route.name} - ${route.title || ''}`}
@@ -3382,49 +3250,6 @@ export default function Schedules({
                   </div>
                 );
               })}
-
-              {/* Prague Quick Navigation Buttons */}
-              {(selectedCity === 'Praha' || selectedAgency === 'prague' || selectedAgency === 'all') && (
-                <div className="mb-6 w-full scroll-mt-20">
-                  <p className={`text-[11px] uppercase tracking-wider font-extrabold mb-2.5 ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
-                    {st('Szybka nawigacja po kategoriach:', 'Quick category navigation:', 'Rychlá navigace po kategoriích:')}
-                  </p>
-                  <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-none -mx-4 px-4 sm:mx-0 sm:px-0">
-                    {pragueCategories.map((cat) => {
-                      const routes = pragueCategorizedAndFiltered[cat.id];
-                      const hasRoutes = routes && routes.length > 0;
-                      if (!hasRoutes) return null;
-
-                      const Icon = cat.icon;
-                      return (
-                        <button
-                          key={cat.id}
-                          onClick={() => {
-                            const element = document.getElementById(cat.id);
-                            if (element) {
-                              element.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                            }
-                          }}
-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all border shadow-sm cursor-pointer hover:scale-102 active:scale-98 shrink-0 ${
-                            isLight
-                              ? 'bg-white border-zinc-200 text-zinc-700 hover:bg-slate-50 hover:border-zinc-300'
-                              : 'bg-[#111318] border-zinc-800 text-zinc-300 hover:bg-zinc-850 hover:border-zinc-750'
-                          }`}
-                        >
-                          <span className={`w-2 h-2 rounded-full ${cat.color}`} />
-                          <Icon className="w-3.5 h-3.5" />
-                          <span>{st(cat.labelPl, cat.labelEn, cat.labelCs)}</span>
-                          <span className={`text-[9px] px-1 py-0.2 rounded-md ${
-                            isLight ? 'bg-zinc-100 text-zinc-600' : 'bg-zinc-800/60 text-zinc-400'
-                          }`}>
-                            {routes.length}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
 
               {/* Prague 12 Categories List */}
               {(selectedCity === 'Praha' || selectedAgency === 'prague' || selectedAgency === 'all') && pragueCategories.map((cat) => {
@@ -3464,14 +3289,13 @@ export default function Schedules({
                               });
                               setSelectedVariantId('variant-0');
                             }}
-                            style={{ borderColor: effColor, color: effColor }}
                             className={isPromo ? (
                               `h-14 rounded-xl flex flex-col items-center justify-center font-black transition-all duration-200 border-2 shadow hover:scale-105 active:scale-95 cursor-pointer relative select-none p-2 ${
-                                isLight ? 'bg-white hover:bg-slate-50' : 'bg-[#111318]'
+                                isLight ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800' : 'bg-[#111318] border-zinc-700 text-zinc-100'
                               }`
                             ) : (
                               `h-11 rounded-lg flex items-center justify-center font-black text-xs transition-all duration-200 border-2 shadow hover:scale-105 active:scale-95 cursor-pointer relative select-none ${
-                                isLight ? 'bg-white hover:bg-slate-50' : 'bg-[#111318]'
+                                isLight ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800' : 'bg-[#111318] border-zinc-700 text-zinc-100'
                               }`
                             )}
                             title={`Linka ${route.name} - ${route.title || ''}`}
