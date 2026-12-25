@@ -3258,7 +3258,7 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
 
       {/* Special Settings Toast Notification */}
       {specialSettingsToast && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-[10001] px-5 py-3 rounded-2xl bg-rose-600 text-white text-xs font-black shadow-2xl border border-rose-400 flex items-center gap-2 animate-bounce">
+        <div style={{ top: 'calc(env(safe-area-inset-top, 0px) + 12px)' }} className="fixed left-1/2 -translate-x-1/2 z-[10001] px-5 py-3 rounded-2xl bg-rose-600 text-white text-xs font-black shadow-2xl border border-rose-400 flex items-center gap-2 animate-bounce">
           <Sparkles className="w-4 h-4 text-amber-300 animate-spin" />
           <span>{specialSettingsToast}</span>
         </div>
@@ -3557,7 +3557,7 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
         {isAdminUnlocked && !showAdminPanel && (
           <button
             onClick={() => setShowAdminPanel(true)}
-            className="fixed top-3.5 right-16 md:right-20 z-[9990] px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-xs shadow-xl flex items-center gap-1.5 border border-amber-400/60 cursor-pointer active:scale-95 transition-all"
+            style={{ top: 'calc(env(safe-area-inset-top, 0px) + 12px)' }} className="fixed right-16 md:right-20 z-[9990] px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-xs shadow-xl flex items-center gap-1.5 border border-amber-400/60 cursor-pointer active:scale-95 transition-all"
             title="Otwórz Panel Admina"
           >
             <Shield className="h-4 w-4 stroke-[2.5]" />
@@ -4058,6 +4058,7 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
                 exit={{ opacity: 0, y: 16, scale: 0.99 }}
                 transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
                 className="absolute inset-0 z-[1030] flex flex-col overflow-hidden bg-slate-900/90 backdrop-blur-md"
+                style={{ paddingTop: 'env(safe-area-inset-top, 0px)', paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
               >
                 {activeTab === 'schedules' && (
                   <Schedules
@@ -4675,10 +4676,10 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
 
       {/* City Selection Panel Modal */}
       {cityModalOpen && (
-        <div className={`fixed inset-0 backdrop-blur-md z-[10000] flex items-center justify-center p-2 sm:p-3 ${
+        <div className={`fixed inset-0 backdrop-blur-md z-[10000] flex items-center justify-center px-2 sm:px-3 pt-[calc(env(safe-area-inset-top,0px)+8px)] pb-[calc(env(safe-area-inset-bottom,0px)+8px)] ${
           theme === 'light' ? 'bg-slate-900/40' : 'bg-slate-950/85'
         }`}>
-          <div className={`rounded-[28px] sm:rounded-[32px] w-full max-w-md sm:max-w-lg px-3 sm:px-4 py-4 flex flex-col relative animate-fade-in select-none border transition-colors shadow-2xl ${
+          <div className={`rounded-[28px] sm:rounded-[32px] w-full max-w-md sm:max-w-lg max-h-full overflow-y-auto px-3 sm:px-4 py-4 flex flex-col relative animate-fade-in select-none border transition-colors shadow-2xl ${
             theme === 'light'
               ? 'bg-white border-slate-200 text-slate-900 shadow-slate-300/60'
               : theme === 'midnight'
@@ -4764,13 +4765,13 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
             </div>
 
             {/* Country Selector Tabs (Wszystkie, Czechy, Włochy, Austria) */}
-            <div className={`flex items-center gap-1 p-1 rounded-2xl border mb-3 shrink-0 ${
+            <div className={`flex items-center gap-1 p-1 rounded-2xl border mb-3 shrink-0 overflow-x-auto custom-scrollbar [-webkit-overflow-scrolling:touch] ${
               theme === 'light' ? 'bg-slate-100/90 border-slate-200/90' : 'bg-slate-800/80 border-slate-700/80'
             }`}>
               <button
                 type="button"
                 onClick={() => setModalCountryTab('all')}
-                className={`flex-1 py-1.5 px-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1 cursor-pointer ${
+                className={`shrink-0 whitespace-nowrap py-1.5 px-3 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1 cursor-pointer ${
                   modalCountryTab === 'all'
                     ? (theme === 'light' ? 'bg-white text-slate-900 shadow-sm' : 'bg-slate-700 text-white shadow-sm')
                     : (theme === 'light' ? 'text-slate-600 hover:text-slate-900' : 'text-slate-400 hover:text-white')
@@ -4781,7 +4782,7 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
               <button
                 type="button"
                 onClick={() => setModalCountryTab('cz')}
-                className={`flex-1 py-1.5 px-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`shrink-0 whitespace-nowrap py-1.5 px-3 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   modalCountryTab === 'cz'
                     ? (theme === 'light' ? 'bg-white text-slate-900 shadow-sm' : 'bg-slate-700 text-white shadow-sm')
                     : (theme === 'light' ? 'text-slate-600 hover:text-slate-900' : 'text-slate-400 hover:text-white')
@@ -4793,7 +4794,7 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
               <button
                 type="button"
                 onClick={() => setModalCountryTab('it')}
-                className={`flex-1 py-1.5 px-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`shrink-0 whitespace-nowrap py-1.5 px-3 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   modalCountryTab === 'it'
                     ? (theme === 'light' ? 'bg-white text-slate-900 shadow-sm' : 'bg-slate-700 text-white shadow-sm')
                     : (theme === 'light' ? 'text-slate-600 hover:text-slate-900' : 'text-slate-400 hover:text-white')
@@ -4805,7 +4806,7 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
               <button
                 type="button"
                 onClick={() => setModalCountryTab('at')}
-                className={`flex-1 py-1.5 px-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`shrink-0 whitespace-nowrap py-1.5 px-3 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   modalCountryTab === 'at'
                     ? (theme === 'light' ? 'bg-white text-slate-900 shadow-sm' : 'bg-slate-700 text-white shadow-sm')
                     : (theme === 'light' ? 'text-slate-600 hover:text-slate-900' : 'text-slate-400 hover:text-white')
@@ -4817,7 +4818,7 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
               <button
                 type="button"
                 onClick={() => setModalCountryTab('es')}
-                className={`flex-1 py-1.5 px-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                className={`shrink-0 whitespace-nowrap py-1.5 px-3 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   modalCountryTab === 'es'
                     ? (theme === 'light' ? 'bg-white text-slate-900 shadow-sm' : 'bg-slate-700 text-white shadow-sm')
                     : (theme === 'light' ? 'text-slate-600 hover:text-slate-900' : 'text-slate-400 hover:text-white')
@@ -5005,7 +5006,7 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
                         Metropolitana (M1, M2, M3, M4, M5) • Tramwaje • Trolejbusy • Autobusy
                       </span>
                       <span className="text-[10px] font-bold text-amber-500 leading-tight mt-0.5">
-                        {language === 'pl' ? 'Brak GPS pojazdów — pokazywane są tylko czasy odjazdów' : language === 'cs' ? 'Bez GPS vozidel — zobrazují se pouze časy odjezdů' : 'No vehicle GPS — only departure times are shown'}
+                        {language === 'pl' ? 'Odjazdy realtime tak — GPS pojazdów Wiener Linien nie publikuje' : language === 'cs' ? 'Odjezdy v reálném čase ano — GPS vozidel Wiener Linien nezveřejňuje' : 'Realtime departures yes — Wiener Linien publishes no vehicle GPS'}
                       </span>
                     </div>
                   </div>
@@ -5104,7 +5105,7 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
                         U-Bahn (U1, U2, U3, U4, U6) • Straßenbahn (Tramwaje) • Autobusy miejskie
                       </span>
                       <span className="text-[10px] font-bold text-amber-500 leading-tight mt-0.5">
-                        {language === 'pl' ? 'Brak GPS pojazdów — pokazywane są tylko czasy odjazdów' : language === 'cs' ? 'Bez GPS vozidel — zobrazují se pouze časy odjezdů' : 'No vehicle GPS — only departure times are shown'}
+                        {language === 'pl' ? 'Odjazdy realtime tak — GPS pojazdów Wiener Linien nie publikuje' : language === 'cs' ? 'Odjezdy v reálném čase ano — GPS vozidel Wiener Linien nezveřejňuje' : 'Realtime departures yes — Wiener Linien publishes no vehicle GPS'}
                       </span>
                     </div>
                   </div>

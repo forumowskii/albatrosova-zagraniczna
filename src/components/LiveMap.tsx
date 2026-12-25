@@ -10592,7 +10592,7 @@ export default function LiveMap({
 
       {/* Brak GPS (Mediolan/Wiedeń) oraz dane nieaktualne (cached/stale) */}
       {(noGps || dataStale) && (
-        <div className="absolute top-16 md:top-4 left-1/2 -translate-x-1/2 z-[1014] flex flex-col items-center gap-1.5 pointer-events-none px-2 w-full sm:w-auto">
+        <div className="absolute left-1/2 -translate-x-1/2 z-[1014] flex flex-col items-center gap-1.5 pointer-events-none px-2 w-full sm:w-auto" style={{ top: 'calc(env(safe-area-inset-top, 0px) + 56px)' }}>
           {noGps && (
             <div className="bg-amber-500/95 backdrop-blur-md border border-amber-300/60 rounded-full px-4 py-1.5 shadow-[0_10px_25px_rgba(0,0,0,0.45)] flex items-center gap-2 text-slate-950 animate-fade-in max-w-full">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -10601,7 +10601,7 @@ export default function LiveMap({
               </span>
               <span className="text-[11px] font-semibold truncate">
                 {language === 'pl'
-                  ? 'Brak GPS pojazdów — pokazywane są tylko czasy odjazdów'
+                  ? 'Brak GPS pojazdów — odjazdy realtime działają, pozycji wozów Wiener Linien/ATM nie publikuje'
                   : language === 'cs'
                     ? 'Bez GPS vozidel — zobrazují se pouze časy odjezdů'
                     : 'No vehicle GPS — only departure times are shown'}
@@ -10622,6 +10622,23 @@ export default function LiveMap({
           )}
         </div>
       )}
+
+
+      {/* Okrągły guzik celownika GPS — prawy dolny róg */}
+      <button
+        onClick={handleGpsClick}
+        className={`absolute right-4 z-[1014] h-11 w-11 rounded-full shadow-xl border flex items-center justify-center transition-all cursor-pointer pointer-events-auto active:scale-95 ${trackingUser ? 'bg-blue-600 border-blue-400 text-white' : hudBtnClass}`}
+        style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 16px)' }}
+        id="map_gps_button"
+        title={language === 'pl' ? 'Moja lokalizacja GPS' : 'My GPS location'}
+        aria-label={language === 'pl' ? 'Moja lokalizacja GPS' : 'My GPS location'}
+      >
+        {gpsPermission === 'denied' || gpsPermission === 'unavailable'
+          ? <LocateOff className="h-5 w-5" />
+          : trackingUser
+            ? <LocateFixed className="h-5 w-5 animate-pulse" />
+            : <Crosshair className="h-5 w-5" />}
+      </button>
 
       {/* Barcelona stage 1: honest source legend (trains GPS, AMB estimated, TMB absent) */}
       {selectedCity === 'Barcelona' && (
@@ -10753,22 +10770,6 @@ export default function LiveMap({
         );
       })()}
 
-      {/* Mobile Safe Area Glass Backdrop */}
-      <div 
-        className="absolute top-0 left-0 right-0 z-[1005] md:hidden pointer-events-none backdrop-blur-md border-b flex items-center justify-center overflow-hidden"
-        style={{ 
-          height: 'max(env(safe-area-inset-top, 0px), 26px)',
-          backgroundColor: isLightUi ? 'rgba(255, 255, 255, 0.95)' : isMidnightUi ? 'rgba(0, 0, 0, 0.95)' : isGrayUi ? 'rgba(72, 80, 88, 0.95)' : 'rgba(15, 23, 42, 0.95)',
-          borderColor: isLightUi ? 'rgba(226, 232, 240, 0.5)' : isMidnightUi ? 'rgba(24, 24, 27, 0.5)' : isGrayUi ? 'rgba(95, 103, 112, 0.5)' : 'rgba(30, 41, 59, 0.5)'
-        }}
-      >
-        <div className="flex items-center justify-center gap-1.5 pointer-events-auto select-none py-1">
-          <Bus className="w-3.5 h-3.5 text-amber-500 animate-spin shrink-0" style={{ animationDuration: '3s' }} />
-          <span className={`text-[11px] font-black tracking-widest lowercase font-mono ${isLightUi ? 'text-slate-900' : 'text-slate-100'}`}>
-            albatrosova
-          </span>
-        </div>
-      </div>
 
       {/* Floating HUD Container - Left Side */}
       <div 
