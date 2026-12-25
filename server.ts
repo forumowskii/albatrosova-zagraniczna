@@ -22,7 +22,7 @@ const GOLEMIO_API_KEY = process.env.GOLEMIO_API_KEY || '';
 // Local vault proxy (custom.golemio connector) injects the key; no key in .env needed.
 // On a public host set GOLEMIO_API_KEY and talk to Golemio directly.
 const GOLEMIO_BASE = process.env.GOLEMIO_BASE_URL || (GOLEMIO_API_KEY ? 'https://api.golemio.cz' : 'http://127.0.0.1:18080');
-const GOLEMIO_READY = Boolean(GOLEMIO_API_KEY || GOLEMIO_BASE);
+const GOLEMIO_READY = Boolean(GOLEMIO_API_KEY || process.env.GOLEMIO_BASE_URL);
 
 // Backup/cached vehicle data older than this is never served as live.
 const BACKUP_MAX_AGE_MS = 10 * 60 * 1000;
@@ -277,10 +277,21 @@ async function startServer() {
     }
   });
 
-  // Prague needs the Golemio key; fail clearly instead of proxying a 401.
+  // Friendly aliases: /api/prague/* -> /api/golemio/*, /api/milan/* -> /api/milano/*
+  app.use((req, res, next) => {
+    if (req.url.startsWith('/api/prague/')) req.url = '/api/golemio/' + req.url.slice('/api/prague/'.length);
+    else if (req.url.startsWith('/api/milan/')) req.url = '/api/milano/' + req.url.slice('/api/milan/'.length);
+    next();
+  });
+
+  // Prague needs the Golemio key; without it answer honest JSON (empty
+  // vehicle list + noGps) instead of a 500 the frontend silently drops.
   app.use('/api/golemio', (req, res, next) => {
     if (!GOLEMIO_READY) {
-      return res.status(503).json({ success: false, error: 'GOLEMIO_API_KEY is not configured on the server' });
+      if (req.path === '/vehicles') {
+        return res.json({ success: false, gps: false, noGps: true, count: 0, vehicles: [], cityName: 'Praha', message: 'Praga: brak klucza Golemio na serwerze (GOLEMIO_API_KEY) — pojazdy niedostępne, wybierz inne miasto.' });
+      }
+      return res.status(503).json({ success: false, gps: false, noGps: true, count: 0, vehicles: [], stops: [], list: [], routes: [], departures: [], error: 'GOLEMIO_API_KEY is not configured on the server' });
     }
     next();
   });
@@ -474,7 +485,7 @@ async function startServer() {
       if (pragueVehiclesCache.data.length > 0) {
         return res.json({ success: true, gps: true, noGps: false, ...dataAgeFields(pragueVehiclesCache.timestamp, true), count: pragueVehiclesCache.data.length, vehicles: pragueVehiclesCache.data });
       }
-      return res.status(500).json({ success: false, error: err.message });
+      return res.json({ success: false, gps: false, noGps: true, count: 0, vehicles: [], cityName: 'Praha', message: 'Praga: źródło Golemio niedostępne — ' + err.message });
     }
   });
 
@@ -4710,6 +4721,8 @@ async function startServer() {
     return res.json({ success: true, cityName: 'Barcelona', stopId, departures: departures.slice(0, 30) });
   });
 
+  app.use('/api', (req, res) => res.status(404).json({ success: false, error: 'Unknown API endpoint: ' + req.originalUrl }));
+
   // Vite middleware for development or Static Asset serving in Production
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite'); const vite = await createViteServer({
@@ -4744,7 +4757,7 @@ async function startServer() {
     // not wait on upstream (Prague ~1.5 s, Barcelona up to the 5 s
     // source deadline), then keep recently-used cities fresh in the
     // background: polls always answer from cache in ~10 ms.
-    void refreshPragueVehicles().catch(() => {});
+    if (GOLEMIO_READY) void refreshPragueVehicles().catch(() => {});
     void refreshOstravaVehicles().catch(() => {});
     void updateRomeVehiclesFromUpstream().catch(() => {});
     void refreshBarcelonaVehicles().catch(() => {});

@@ -354,7 +354,7 @@ export default function App() {
     if (saved === 'Praha' || saved === 'Roma' || saved === 'Milano' || saved === 'Ostrawa' || saved === 'Wiedeń' || saved === 'Barcelona') {
       return saved as any;
     }
-    return 'Praha';
+    return 'Ostrawa';
   });
   const [cityDropdownOpen, setCityDropdownOpen] = useState(false);
   const [modalCountryTab, setModalCountryTab] = useState<'all' | 'cz' | 'it' | 'at' | 'es'>('all');
