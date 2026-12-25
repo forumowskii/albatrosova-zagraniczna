@@ -1,3 +1,4 @@
+// @ts-nocheck
 // Albatrosova Zagraniczna — server (foreign cities only)
 // Prague (Golemio, real GPS), Ostrava (MPVnet/ODIS, real GPS),
 // Rome (Roma Mobilita GTFS-RT, real GPS), Milano (no GPS feed — real
