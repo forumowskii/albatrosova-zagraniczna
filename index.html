@@ -40,6 +40,23 @@
   <body class="bg-slate-900 text-slate-100 antialiased overflow-hidden">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      // Self-heal white screen from stale SW/cache after a deploy:
+      // if the app did not mount, clear caches + SW and reload once.
+      setTimeout(function () {
+        var r = document.getElementById('root');
+        if (r && r.childElementCount > 0) return;
+        if (sessionStorage.getItem('albatrosova-healed')) {
+          r.innerHTML = '<div style="padding:24px;font-family:sans-serif;color:#e2e8f0;background:#0f172a;min-height:100vh">Nie udało się załadować aplikacji. <button onclick="sessionStorage.removeItem(\'albatrosova-healed\');location.reload()" style="padding:8px 16px;border-radius:8px">Odśwież</button></div>';
+          return;
+        }
+        sessionStorage.setItem('albatrosova-healed', '1');
+        var jobs = [];
+        if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+        if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (x) { return x.unregister(); })); }));
+        Promise.all(jobs).catch(function () {}).then(function () { location.reload(); });
+      }, 6000);
+    </script>
   </body>
 </html>
 

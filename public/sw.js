@@ -1,6 +1,6 @@
-const CACHE_NAME = 'albatrosova-app-v3';
-const API_CACHE_NAME = 'albatrosova-api-v3';
-const MAP_TILE_CACHE = 'albatrosova-map-tiles-v3';
+const CACHE_NAME = 'albatrosova-app-v4';
+const API_CACHE_NAME = 'albatrosova-api-v4';
+const MAP_TILE_CACHE = 'albatrosova-map-tiles-v4';
 
 // Static App Shell assets to pre-cache
 const SCOPE = self.registration.scope;
@@ -137,7 +137,9 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(event.request)
         .then((response) => {
-          if (response && response.status === 200) {
+          const ct = response.headers.get('content-type') || '';
+          const isAsset = /\.(js|css|png|jpg|svg|woff2?)$/.test(url.pathname);
+          if (response && response.status === 200 && !(isAsset && ct.includes('text/html'))) {
             const copy = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
           }

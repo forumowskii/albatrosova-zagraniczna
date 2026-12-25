@@ -4780,6 +4780,13 @@ async function startServer() {
     const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
     app.get('*', (req, res) => {
+      // Missing assets/API must 404, not return index.html with 200:
+      // a stale cached index referencing an old JS hash otherwise loads
+      // HTML as a module script and the app white-screens.
+      if (req.path.startsWith('/assets/') || req.path.startsWith('/api/') || /\.[a-z0-9]+$/i.test(req.path)) {
+        return res.status(404).type('text/plain').send('Not found');
+      }
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

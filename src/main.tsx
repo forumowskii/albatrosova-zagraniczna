@@ -22,6 +22,15 @@ if (container) {
 
 // Register service worker for offline functionality and caching
 if ('serviceWorker' in navigator) {
+  // After a deploy the new SW takes over; reload once so the page never
+  // runs a stale bundle against new assets.
+  let swReloaded = false;
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || swReloaded) return;
+    swReloaded = true;
+    window.location.reload();
+  });
   window.addEventListener('load', () => {
     navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js').then((reg) => {
       console.log('[SW] ServiceWorker registered with scope:', reg.scope);
