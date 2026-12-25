@@ -1823,15 +1823,12 @@ export default function LiveMap({
   showBrigadeNumber = false,
   onShowBrigadeNumberChange,
   showBrigadeInStopPanel = false,
-  onShowBrigadeInStopPanelChange,
   showVehicleInStopPanel = false,
-  onShowVehicleInStopPanelChange,
   showVehicleLabels = true,
   onShowVehicleLabelsChange,
   showDelay = true,
   onShowDelayChange,
   colorMarkersByDelay = false,
-  onColorMarkersByDelayChange,
   dontMinimizeMarkers = false,
   useDeviceTimeZone = true,
   invertedPunctuality = false,
@@ -1851,7 +1848,6 @@ export default function LiveMap({
   showStopNumbersInRoutePanel = false,
   useDelayColorForEverything = false,
   useDelayColorForPanel = false,
-  onUseDelayColorForPanelChange,
   enableStopTimetableTestPanel = false,
   useDelayColorForRoute = false,
   horizontalScheduleLayout = false,
@@ -11590,7 +11586,7 @@ export default function LiveMap({
             }}
           >
             <div 
-              className={`pointer-events-auto w-full backdrop-blur-md border-2 ${stopBgClass} md:rounded-t-[24px] overflow-hidden pb-0 flex flex-col gap-0 animate-fade-in relative`}
+              className={`pointer-events-auto w-full backdrop-blur-md border-2 ${stopBgClass} rounded-t-[24px] overflow-hidden pb-0 flex flex-col gap-0 animate-fade-in relative`}
               style={{ boxShadow: stopShadowStyle, borderColor: stopPanelDynamicColor }}
               onClick={(e) => e.stopPropagation()}
               onDoubleClick={(e) => e.stopPropagation()}
@@ -11603,7 +11599,7 @@ export default function LiveMap({
                 onPointerMove={handlePointerMove}
                 onPointerUp={handlePointerUp}
                 style={{ touchAction: 'none' }}
-                className={`w-full h-[59px] md:rounded-t-[22px] rounded-b-none border-b flex items-center justify-between px-4 pointer-events-auto relative pt-2 shrink-0 cursor-grab active:cursor-grabbing touch-none ${
+                className={`w-full h-[59px] rounded-t-[22px] rounded-b-none border-b flex items-center justify-between px-4 pointer-events-auto relative pt-2 shrink-0 cursor-grab active:cursor-grabbing touch-none ${
                   isDraggingState ? 'transition-none' : 'transition-all duration-300'
                 } ${
                   isLightUi 
@@ -11659,24 +11655,6 @@ export default function LiveMap({
                   />
                 </div>
 
-                {/* Stop ID & Zone badges */}
-                <div className="px-4 pb-2 flex gap-2 items-center flex-wrap">
-                  <span className={`font-mono text-[11px] font-medium px-2 py-0.5 rounded border transition-colors ${
-                    isLightUi 
-                      ? 'bg-slate-200/60 text-slate-500 border-slate-300/50' 
-                      : 'bg-zinc-800/80 text-zinc-400 border-zinc-700/50'
-                  }`}>
-                    idd:{String(selectedStop.id || '').replace(/^(gtfs_|stop_)/i, '')}
-                  </span>
-                  {selectedStop.zone && !(selectedStop.cityName === 'Praha' || (selectedStop as any).companyCode === 'PID' || String(selectedStop.id).toLowerCase().startsWith('u') || String(selectedStop.id).toLowerCase().startsWith('praha_') || String(selectedStop.id).toLowerCase().startsWith('pid_')) && (
-                    <span className={`font-mono text-[10px] font-bold px-1.5 py-0.5 rounded border ${
-                      isLightUi ? 'bg-slate-200/60 text-slate-600 border-slate-300/50' : 'bg-zinc-800/80 text-zinc-400 border-zinc-700/50'
-                    }`}>
-                      Strefa: {selectedStop.zone}
-                    </span>
-                  )}
-                </div>
-
                 {/* Right side controls: three dots, id, and star */}
                 <div className="flex items-center gap-1.5 shrink-0 relative px-4">
                   {/* Three vertical dots share dropdown */}
@@ -11694,21 +11672,22 @@ export default function LiveMap({
                     </button>
                     
                     {shareMenuOpen && (
-                      <div className={`absolute right-0 mt-1 w-44 border rounded-xl shadow-xl z-[1010] py-1 pointer-events-auto ${
+                      <div className={`absolute right-0 mt-1 w-56 border rounded-xl shadow-xl z-[1010] py-1 pointer-events-auto ${
                         isLightUi 
                           ? 'bg-white border-slate-200 text-slate-800' 
                           : 'bg-zinc-950 border-zinc-800 text-zinc-200'
                       }`}>
-                        {/* Zone for Prague stops inside the three dots menu styled in gray */}
-                        {(selectedStop.cityName === 'Praha' || (selectedStop as any).companyCode === 'PID' || String(selectedStop.id).toLowerCase().startsWith('u') || String(selectedStop.id).toLowerCase().startsWith('praha_') || String(selectedStop.id).toLowerCase().startsWith('pid_')) && selectedStop.zone && (
-                          <div className={`px-3 py-1.5 text-xs font-bold border-b select-none ${
-                            isLightUi 
-                              ? 'text-slate-500 border-slate-100' 
-                              : 'text-zinc-400 border-zinc-900'
-                          }`}>
-                            {language === 'pl' ? 'Strefa' : 'Zone'}: <span className="font-mono text-slate-400 font-extrabold ml-1">{selectedStop.zone}</span>
-                          </div>
-                        )}
+                        {/* Stop ID & zone info (moved from the panel header) */}
+                        <div className={`px-3 py-1.5 text-xs font-bold border-b select-none flex flex-col gap-0.5 ${
+                          isLightUi 
+                            ? 'text-slate-500 border-slate-100' 
+                            : 'text-zinc-400 border-zinc-900'
+                        }`}>
+                          <span className="font-mono font-extrabold">idd:{String(selectedStop.id || '').replace(/^(gtfs_|stop_)/i, '')}</span>
+                          {selectedStop.zone && (
+                            <span>{language === 'pl' ? 'Strefa' : 'Zone'}: <span className="font-mono font-extrabold ml-1">{selectedStop.zone}</span></span>
+                          )}
+                        </div>
 
                         <button
                           onClick={() => {
@@ -11767,87 +11746,6 @@ export default function LiveMap({
                           {language === 'pl' ? 'Rozkład jazdy' : 'Timetable'}
                         </button>
 
-                        <div className={`border-t my-1 pt-1 ${isLightUi ? 'border-slate-100' : 'border-zinc-850'}`}>
-                          <div className={`px-3 py-1 text-[10px] font-bold uppercase tracking-wider ${isLightUi ? 'text-slate-400' : 'text-zinc-500'}`}>
-                            {language === 'pl' ? 'Ustawienia panelu' : 'Panel settings'}
-                          </div>
-                          
-                          {/* Toggle Fleet Number in stop panel */}
-                          <button
-                            onClick={() => {
-                              const val = !showVehicleInStopPanel;
-                              if (onShowVehicleInStopPanelChange) onShowVehicleInStopPanelChange(val);
-                            }}
-                            className={`w-full text-left px-3 py-1.5 text-xs font-bold transition-colors flex items-center justify-between cursor-pointer ${
-                              isLightUi 
-                                ? 'text-slate-700 hover:bg-slate-100' 
-                                : 'text-zinc-200 hover:bg-zinc-800'
-                            }`}
-                          >
-                            <span className="flex items-center gap-2">
-                              <span className="font-mono text-[11px] text-amber-500 font-extrabold">#</span>
-                              {language === 'pl' ? 'Numer taborowy' : 'Fleet number'}
-                            </span>
-                            <span className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded ${
-                              showVehicleInStopPanel
-                                ? 'bg-emerald-500/20 text-emerald-400'
-                                : (isLightUi ? 'bg-slate-200 text-slate-500' : 'bg-zinc-800 text-zinc-400')
-                            }`}>
-                              {showVehicleInStopPanel ? (language === 'pl' ? 'WŁ' : 'ON') : (language === 'pl' ? 'WYŁ' : 'OFF')}
-                            </span>
-                          </button>
-
-                          {/* Toggle Brigade in stop panel */}
-                          <button
-                            onClick={() => {
-                              const val = !showBrigadeInStopPanel;
-                              if (onShowBrigadeInStopPanelChange) onShowBrigadeInStopPanelChange(val);
-                            }}
-                            className={`w-full text-left px-3 py-1.5 text-xs font-bold transition-colors flex items-center justify-between cursor-pointer ${
-                              isLightUi 
-                                ? 'text-slate-700 hover:bg-slate-100' 
-                                : 'text-zinc-200 hover:bg-zinc-800'
-                            }`}
-                          >
-                            <span className="flex items-center gap-2">
-                              <span className="font-mono text-[11px] text-blue-400 font-extrabold">B</span>
-                              {language === 'pl' ? 'Numer brygady' : 'Brigade number'}
-                            </span>
-                            <span className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded ${
-                              showBrigadeInStopPanel
-                                ? 'bg-emerald-500/20 text-emerald-400'
-                                : (isLightUi ? 'bg-slate-200 text-slate-500' : 'bg-zinc-800 text-zinc-400')
-                            }`}>
-                              {showBrigadeInStopPanel ? (language === 'pl' ? 'WŁ' : 'ON') : (language === 'pl' ? 'WYŁ' : 'OFF')}
-                            </span>
-                          </button>
-
-                          {/* Toggle Delay Colors */}
-                          <button
-                            onClick={() => {
-                              const val = !(colorMarkersByDelay || useDelayColorForPanel);
-                              if (onColorMarkersByDelayChange) onColorMarkersByDelayChange(val);
-                              if (onUseDelayColorForPanelChange) onUseDelayColorForPanelChange(val);
-                            }}
-                            className={`w-full text-left px-3 py-1.5 text-xs font-bold transition-colors flex items-center justify-between cursor-pointer ${
-                              isLightUi 
-                                ? 'text-slate-700 hover:bg-slate-100' 
-                                : 'text-zinc-200 hover:bg-zinc-800'
-                            }`}
-                          >
-                            <span className="flex items-center gap-2">
-                              <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0"></span>
-                              {language === 'pl' ? 'Kolory opóźnień' : 'Delay colors'}
-                            </span>
-                            <span className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded ${
-                              (colorMarkersByDelay || useDelayColorForPanel)
-                                ? 'bg-emerald-500/20 text-emerald-400'
-                                : (isLightUi ? 'bg-slate-200 text-slate-500' : 'bg-zinc-800 text-zinc-400')
-                            }`}>
-                              {(colorMarkersByDelay || useDelayColorForPanel) ? (language === 'pl' ? 'WŁ' : 'ON') : (language === 'pl' ? 'WYŁ' : 'OFF')}
-                            </span>
-                          </button>
-                        </div>
                       </div>
                     )}
                   </div>

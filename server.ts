@@ -3016,7 +3016,9 @@ async function startServer() {
       }
 
       const departures: any[] = [];
-      const resp = await fetch(`https://mpvnet.cz/odis/x/${stopCode}`, {
+      // MPVnet domyślnie zwraca tylko 15 najbliższych odjazdów (4 linie na
+      // przystanku z 10 liniami); pocet=50 to max upstreamu — pełna lista.
+      const resp = await fetch(`https://mpvnet.cz/odis/x/${stopCode}?pocet=50`, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
           'Referer': 'https://mpvnet.cz/odis/map'
