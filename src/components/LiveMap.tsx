@@ -1898,6 +1898,8 @@ export default function LiveMap({
     lastSeenTime: number;
     vehicle: Vehicle;
   }>>({});
+  // Candidate far-away positions awaiting confirmation (see GPS guard below)
+  const pendingGpsJumpRef = useRef<Record<string, { lat: number; lng: number; count: number }>>({});
   const [dummyBrigadeControls, setDummyBrigadeControls] = useState<Record<string, any>>({});
   const [dummyTicker, setDummyTicker] = useState<number>(0);
 
@@ -1951,19 +1953,61 @@ export default function LiveMap({
       );
       
       const hasGps = !isOfflineNoGps && typeof lat === 'number' && !isNaN(lat) && typeof lng === 'number' && !isNaN(lng) && lat !== 0 && lng !== 0;
-      
-      if (hasGps && !isDummy) {
-        lastKnownGpsRef.current[v.id] = {
-          lat,
-          lng,
-          lastSeenTime: now,
-          vehicle: { ...v }
-        };
-        (v as any).gpsOffline = false;
-        (v as any).lastGpsTime = now;
+
+      // GPS is absolute where it exists: no interpolation/estimation.
+      // But upstream feeds occasionally emit a wild sample (e.g. MPVnet
+      // "velky rozptyl" = large GPS scatter sent tram 1778 20 km away
+      // for one refresh, then back). A physically impossible jump is
+      // held at the last accepted GPS position instead of teleporting;
+      // a far position is accepted only after 3 consecutive consistent
+      // samples (real relocation / new course). Estimated positions
+      // (Barcelona AMB/TMB, labelled as such) are exempt.
+      const isEstimatedPos = (v as any).sourceQuality === 'estimated' || (v as any).estimated === true;
+      let outVehicle = v;
+      if (hasGps && !isDummy && !isEstimatedPos) {
+        const prev = lastKnownGpsRef.current[v.id];
+        let accept = true;
+        if (prev) {
+          const distM = Math.hypot((lat - prev.lat) * 111320, (lng - prev.lng) * 111320 * Math.cos((lat * Math.PI) / 180));
+          const dtSec = Math.max(1, (now - prev.lastSeenTime) / 1000);
+          const isTrain = v.type === 'train' || (v as any).vehicleType === 'skm' || (v as any).vehicleType === 'train';
+          const maxSpeedMs = isTrain ? 61 : 39; // 220 / 140 km/h
+          if (distM > 600 && distM / dtSec > maxSpeedMs) {
+            const cand = pendingGpsJumpRef.current[v.id];
+            const candDistM = cand
+              ? Math.hypot((lat - cand.lat) * 111320, (lng - cand.lng) * 111320 * Math.cos((lat * Math.PI) / 180))
+              : Infinity;
+            if (cand && candDistM < 500) cand.count += 1;
+            else pendingGpsJumpRef.current[v.id] = { lat, lng, count: 1 };
+            if (pendingGpsJumpRef.current[v.id].count >= 3) {
+              delete pendingGpsJumpRef.current[v.id];
+            } else {
+              accept = false;
+              outVehicle = { ...v, lat: prev.lat, lng: prev.lng } as Vehicle;
+              (outVehicle as any).gpsHeld = true;
+              (outVehicle as any).gpsOffline = false;
+              (outVehicle as any).lastGpsTime = prev.lastSeenTime;
+              // Keep the entry alive while holding so the guard keeps
+              // comparing against the last accepted GPS position.
+              prev.lastSeenTime = now;
+            }
+          } else {
+            delete pendingGpsJumpRef.current[v.id];
+          }
+        }
+        if (accept) {
+          lastKnownGpsRef.current[v.id] = {
+            lat,
+            lng,
+            lastSeenTime: now,
+            vehicle: { ...v }
+          };
+          (outVehicle as any).gpsOffline = false;
+          (outVehicle as any).lastGpsTime = now;
+        }
       }
-      
-      incomingActiveMap.set(v.id, v);
+
+      incomingActiveMap.set(v.id, outVehicle);
     });
 
     Object.entries(lastKnownGpsRef.current).forEach(([id, entry]) => {

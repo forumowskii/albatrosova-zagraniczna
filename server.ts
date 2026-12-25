@@ -2272,6 +2272,55 @@ async function startServer() {
   let ostravaRoutesCache: { list: any[]; timestamp: number } = { list: [], timestamp: 0 };
   const ostravaShapesCache = new Map<string, { data: any; timestamp: number }>();
 
+  // GPS is absolute: positions come only from MPVnet GPS, never estimated
+  // along the route. But MPVnet occasionally emits a wild sample when GPS
+  // scatter is large (ico "a_velkyrozptyl.png"; e.g. tram 1778 jumped
+  // 20 km south for one refresh on 2026-12-25, then back). A physically
+  // impossible jump is held at the last accepted GPS position; a far
+  // position is accepted only after 3 consecutive consistent samples
+  // (real relocation / new course).
+  const ostravaLastGoodGps = new Map<string, { lat: number; lng: number; at: number; fixAt?: number }>();
+  const ostravaPendingJump = new Map<string, { lat: number; lng: number; count: number }>();
+  function guardOstravaGps(vehicles: any[], nowMs: number): any[] {
+    const distM = (aLat: number, aLng: number, bLat: number, bLng: number) =>
+      Math.hypot((aLat - bLat) * 111320, (aLng - bLng) * 111320 * Math.cos((aLat * Math.PI) / 180));
+    for (const [id, e] of ostravaLastGoodGps) {
+      if (nowMs - e.at > 10 * 60 * 1000) { ostravaLastGoodGps.delete(id); ostravaPendingJump.delete(id); }
+    }
+    const fixAtOf = (v: any): number | undefined => {
+      const m = String(v.updatedAt || '').match(/^(\d{2})\.(\d{2})\.(\d{4}) (\d{2}):(\d{2}):(\d{2})$/);
+      return m ? new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5], +m[6]).getTime() : undefined;
+    };
+    return vehicles.map((v: any) => {
+      const prev = ostravaLastGoodGps.get(v.id);
+      const fixAt = fixAtOf(v);
+      if (!prev) {
+        ostravaLastGoodGps.set(v.id, { lat: v.lat, lng: v.lng, at: nowMs, fixAt });
+        return v;
+      }
+      const d = distM(v.lat, v.lng, prev.lat, prev.lng);
+      // Prefer the GPS fix timestamps: upstream fixes can be older than
+      // the fetch interval (trains report in big steps).
+      const dtSec = Math.max(1, ((fixAt && prev.fixAt && fixAt > prev.fixAt) ? fixAt - prev.fixAt : nowMs - prev.at) / 1000);
+      const maxSpeedMs = (v.vehicleType === 'skm' || v.type === 'train') ? 61 : 39; // 220 / 140 km/h
+      if (d > 600 && d / dtSec > maxSpeedMs) {
+        const cand = ostravaPendingJump.get(v.id);
+        if (cand && distM(v.lat, v.lng, cand.lat, cand.lng) < 500) cand.count += 1;
+        else ostravaPendingJump.set(v.id, { lat: v.lat, lng: v.lng, count: 1 });
+        if ((ostravaPendingJump.get(v.id)?.count || 0) >= 3) {
+          ostravaPendingJump.delete(v.id);
+          ostravaLastGoodGps.set(v.id, { lat: v.lat, lng: v.lng, at: nowMs, fixAt });
+          return v;
+        }
+        prev.at = nowMs; // keep comparing against last accepted GPS
+        return { ...v, lat: prev.lat, lng: prev.lng, latitude: prev.lat, longitude: prev.lng, bearing: null, heading: null, gpsHeld: true };
+      }
+      ostravaPendingJump.delete(v.id);
+      ostravaLastGoodGps.set(v.id, { lat: v.lat, lng: v.lng, at: nowMs, fixAt });
+      return v;
+    });
+  }
+
   // Data timestamp of an Ostrava backup = newest transmitter dt/tm
   // (dd.mm.yyyy + hh:mm:ss, local time; file mtime as fallback).
   function ostravaBackupTimestamp(transmitters: any[], filePath: string): number {
@@ -2300,7 +2349,11 @@ async function startServer() {
             .map((t: any, idx: number) => parseMpvTransmitter(t, idx))
             .filter((v: any) => v && v.lat && v.lng && !isNaN(v.lat) && !isNaN(v.lng));
           if (parsed.length > 0) {
-            ostravaVehiclesCache = { data: parsed, timestamp: ostravaBackupTimestamp(transmitters, backupPath) };
+            const ts = ostravaBackupTimestamp(transmitters, backupPath);
+            // Seed the GPS guard so the first live refresh is compared
+            // against the backup positions, not accepted blindly.
+            for (const v of parsed) ostravaLastGoodGps.set(v.id, { lat: v.lat, lng: v.lng, at: ts });
+            ostravaVehiclesCache = { data: parsed, timestamp: ts };
             return parsed;
           }
         }
@@ -2544,6 +2597,10 @@ async function startServer() {
       organizerCode: 'ODIS',
       isNoCourse: false,
       isOffline: false,
+      sourceQuality: 'gps',
+      // MPVnet icon flags: velkyrozptyl = large GPS scatter,
+      // malozprav = few messages, dlouhycas = stale fix.
+      gpsQuality: ico.includes('velkyrozptyl') ? 'low' : (ico.includes('malozprav') || ico.includes('dlouhycas')) ? 'stale' : 'gps',
       pathIndex: 0,
       movingForward: true,
       lastStopName: lastStop || null,
@@ -2785,9 +2842,9 @@ async function startServer() {
         const json: any = await response.json();
         const transmitters = Array.isArray(json?.transmitters) ? json.transmitters : [];
 
-        const parsedVehicles = transmitters
+        const parsedVehicles = guardOstravaGps(transmitters
           .map((t: any, idx: number) => parseMpvTransmitter(t, idx))
-          .filter((v: any) => v && v.lat && v.lng && !isNaN(v.lat) && !isNaN(v.lng));
+          .filter((v: any) => v && v.lat && v.lng && !isNaN(v.lat) && !isNaN(v.lng)), Date.now());
 
         if (parsedVehicles.length > 0) {
           ostravaVehiclesCache = { data: parsedVehicles, timestamp: Date.now() };
