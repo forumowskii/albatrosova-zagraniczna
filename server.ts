@@ -31,6 +31,15 @@ function fileMtimeMs(filePath: string): number {
   try { return fs.statSync(filePath).mtimeMs; } catch (_e) { return 0; }
 }
 
+// Static GTFS-derived data ships in data/ (committed, in the deploy ZIP);
+// cache/ is a local refresh layer that does not exist on serverless hosts
+// (Vercel) — without this fallback stops/routes were empty there.
+function staticPath(name: string): string {
+  const cached = path.join(process.cwd(), 'cache', name);
+  if (fs.existsSync(cached)) return cached;
+  return path.join(process.cwd(), 'data', name);
+}
+
 // Shared freshness contract for vehicle endpoints:
 // { cached, stale, dataAgeMs, dataAgeSeconds, dataTimestamp }
 function dataAgeFields(timestamp: number, cached: boolean) {
@@ -61,7 +70,7 @@ async function startServer() {
   const PORT = Number(process.env.PORT) || 3000;
 
   if (!GOLEMIO_READY) {
-    console.warn('[Config] GOLEMIO_API_KEY is not set — Prague endpoints will return 503.');
+    console.warn('[Config] GOLEMIO_API_KEY is not set — Prague vehicles/departures unavailable, static stops/routes still served.');
   }
   if (!process.env.ADMIN_PASSWORD) {
     console.warn('[Config] ADMIN_PASSWORD is not set — POST /api/admin/verify will return 503.');
@@ -284,14 +293,13 @@ async function startServer() {
     next();
   });
 
-  // Prague needs the Golemio key; without it answer honest JSON (empty
-  // vehicle list + noGps) instead of a 500 the frontend silently drops.
+  // Only Prague vehicles need the Golemio key. Without it answer honest
+  // JSON (empty vehicle list + noGps) instead of a 500 the frontend
+  // silently drops; stops/routes come from bundled static GTFS data
+  // (data/prague_*.json) and departures/shape say so honestly.
   app.use('/api/golemio', (req, res, next) => {
-    if (!GOLEMIO_READY) {
-      if (req.path === '/vehicles') {
-        return res.json({ success: false, gps: false, noGps: true, count: 0, vehicles: [], cityName: 'Praha', message: 'Praga: brak klucza Golemio na serwerze (GOLEMIO_API_KEY) — pojazdy niedostępne, wybierz inne miasto.' });
-      }
-      return res.status(503).json({ success: false, gps: false, noGps: true, count: 0, vehicles: [], stops: [], list: [], routes: [], departures: [], error: 'GOLEMIO_API_KEY is not configured on the server' });
+    if (!GOLEMIO_READY && req.path === '/vehicles') {
+      return res.json({ success: false, gps: false, noGps: true, count: 0, vehicles: [], cityName: 'Praha', message: 'Praga: brak klucza Golemio na serwerze (GOLEMIO_API_KEY) — pojazdy niedostępne, przystanki i linie działają.' });
     }
     next();
   });
@@ -504,12 +512,13 @@ async function startServer() {
     // restart eats the API rate limit and starves vehicle positions.
     if (pragueStopsCache.list.length === 0) {
       try {
-        const file = path.join(process.cwd(), 'cache', 'prague_stops.json');
+        const file = staticPath('prague_stops.json');
         const list = JSON.parse(fs.readFileSync(file, 'utf8'));
         if (Array.isArray(list) && list.length > 0) {
           const data: Record<string, any> = {};
           for (const st of list) data[st.id] = st;
           pragueStopsCache = { data, list, timestamp: fileMtimeMs(file) };
+          if (!GOLEMIO_READY) return list; // bundled static data, no refresh possible
           if (now - pragueStopsCache.timestamp < 3600000) return list;
           pragueStopsInFlight = loadPragueStops(now).finally(() => { pragueStopsInFlight = null; });
           return list; // stale-while-revalidate
@@ -579,6 +588,7 @@ async function startServer() {
       if (stopsList.length > 0) {
         pragueStopsCache = { data: stopsMap, list: stopsList, timestamp: now };
         try {
+          fs.mkdirSync(path.join(process.cwd(), 'cache'), { recursive: true });
           fs.writeFileSync(path.join(process.cwd(), 'cache', 'prague_stops.json'), JSON.stringify(stopsList));
         } catch (_e) { /* disk copy is best-effort */ }
       }
@@ -610,6 +620,16 @@ async function startServer() {
         return res.json({ success: true, count: pragueRoutesCache.data.length, routes: pragueRoutesCache.data });
       }
 
+      if (!GOLEMIO_READY) {
+        try {
+          const bundled = JSON.parse(fs.readFileSync(staticPath('prague_routes.json'), 'utf8'));
+          if (Array.isArray(bundled) && bundled.length > 0) {
+            pragueRoutesCache = { data: bundled, timestamp: now };
+            return res.json({ success: true, count: bundled.length, routes: bundled });
+          }
+        } catch (_e) { /* fall through to honest empty below */ }
+        return res.json({ success: true, count: 0, routes: [], message: 'Praga: brak klucza Golemio i brak danych statycznych linii.' });
+      }
       const response = await fetch(`${GOLEMIO_BASE}/v2/gtfs/routes`, {
         headers: { 'x-access-token': GOLEMIO_API_KEY }
       });
@@ -677,6 +697,9 @@ async function startServer() {
 
   // API Route: Prague Departure Board by stop name or stopId
   app.get('/api/golemio/departures', async (req, res) => {
+    if (!GOLEMIO_READY) {
+      return res.json({ success: true, stops: [], departures: [], infotexts: [], message: 'Praga: odjazdy realtime wymagają klucza Golemio (GOLEMIO_API_KEY) — przystanki i linie działają ze statycznego GTFS.' });
+    }
     try {
       const name = req.query.name || req.query.names;
       const ids = req.query.ids || req.query.id || req.query.stopId;
@@ -826,6 +849,9 @@ async function startServer() {
         return res.json(result);
       }
 
+      if (!GOLEMIO_READY) {
+        return res.status(404).json({ success: false, message: 'Praga: trasa linii wymaga klucza Golemio (GOLEMIO_API_KEY); metro A/B/C działa bez klucza.' });
+      }
       // Fast path: a known trip (clicked vehicle, or a live vehicle of
       // this line/direction from the vehicles cache) resolves in ONE
       // Golemio call carrying both the shape and the ordered stops.
@@ -1257,7 +1283,7 @@ async function startServer() {
   function ensureRomeShapesData(): Record<string, any> {
     if (Object.keys(romeShapesByRoute).length > 0 || romeShapesLoadAttempted) return romeShapesByRoute;
     romeShapesLoadAttempted = true;
-    const shapesFile = path.join(process.cwd(), 'cache', 'rome_shapes_by_route.json');
+    const shapesFile = staticPath('rome_shapes_by_route.json');
     const tripsFile = path.join(process.cwd(), 'cache', 'rome_trips_map.json');
     try {
       if (fs.existsSync(shapesFile)) {
@@ -1596,8 +1622,8 @@ async function startServer() {
   async function ensureMilanoData() {
     if (milanoStopsCache.list.length > 0) return;
     try {
-      const stopsPath = path.join(process.cwd(), 'cache', 'milano_stops.geojson');
-      const surfPath = path.join(process.cwd(), 'cache', 'milano_surface.geojson');
+      const stopsPath = staticPath('milano_stops.geojson');
+      const surfPath = staticPath('milano_surface.geojson');
       
       if (!fs.existsSync(stopsPath) || !fs.existsSync(surfPath)) {
         console.error('[Milano] Missing GeoJSON cache files');
@@ -1830,7 +1856,7 @@ async function startServer() {
     if (!milanoGtfsShapes) {
       try {
         milanoGtfsShapes = JSON.parse(fs.readFileSync(
-          path.join(process.cwd(), 'cache', 'milano_shapes.json'), 'utf8'));
+          staticPath('milano_shapes.json'), 'utf8'));
       } catch { milanoGtfsShapes = {}; }
     }
     const gtfs = lineId ? milanoGtfsShapes[lineId] : null;
@@ -2027,12 +2053,14 @@ async function startServer() {
   // Ensure Rome stops map
   async function ensureRomeStopsMap(): Promise<Record<string, any>> {
     if (romeStopsCache.list.length > 0) return romeStopsCache.map;
-    const cacheFile = path.join(process.cwd(), 'cache', 'rome_stops.json');
-    const cacheMapFile = path.join(process.cwd(), 'cache', 'rome_stops_map.json');
-    if (fs.existsSync(cacheFile) && fs.existsSync(cacheMapFile)) {
+    const cacheFile = staticPath('rome_stops.json');
+    const cacheMapFile = staticPath('rome_stops_map.json');
+    if (fs.existsSync(cacheFile)) {
       try {
         const list = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
-        const map = JSON.parse(fs.readFileSync(cacheMapFile, 'utf8'));
+        const map = fs.existsSync(cacheMapFile)
+          ? JSON.parse(fs.readFileSync(cacheMapFile, 'utf8'))
+          : Object.fromEntries(list.map((st: any) => [st.id, st]));
         romeStopsCache = { list, map, timestamp: Date.now() };
         return map;
       } catch (e) {}
@@ -2046,7 +2074,7 @@ async function startServer() {
       if (romeStopsCache.list.length > 0) {
         return res.json({ success: true, count: romeStopsCache.list.length, stops: romeStopsCache.list });
       }
-      const cacheFile = path.join(process.cwd(), 'cache', 'rome_stops.json');
+      const cacheFile = staticPath('rome_stops.json');
       if (fs.existsSync(cacheFile)) {
         const list = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
         romeStopsCache.list = list;
@@ -2064,7 +2092,7 @@ async function startServer() {
       if (romeRoutesCache.data.length > 0) {
         return res.json({ success: true, count: romeRoutesCache.data.length, routes: romeRoutesCache.data });
       }
-      const cacheFile = path.join(process.cwd(), 'cache', 'rome_routes.json');
+      const cacheFile = staticPath('rome_routes.json');
       if (fs.existsSync(cacheFile)) {
         const routes = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
         romeRoutesCache.data = routes;
@@ -2530,7 +2558,7 @@ async function startServer() {
       return ostravaStopsCache.list;
     }
 
-    const cacheFilePath = path.join(process.cwd(), 'cache', 'ostrava_stops.json');
+    const cacheFilePath = staticPath('ostrava_stops.json');
     if (fs.existsSync(cacheFilePath)) {
       try {
         const raw = fs.readFileSync(cacheFilePath, 'utf8');
@@ -2619,7 +2647,7 @@ async function startServer() {
       return ostravaRoutesCache.list;
     }
 
-    const cacheFilePath = path.join(process.cwd(), 'cache', 'ostrava_routes.json');
+    const cacheFilePath = staticPath('ostrava_routes.json');
     if (fs.existsSync(cacheFilePath)) {
       try {
         const raw = fs.readFileSync(cacheFilePath, 'utf8');
@@ -3145,7 +3173,7 @@ async function startServer() {
     if (viennaStopsCache.list.length > 0 && (now - viennaStopsCache.timestamp) < 3600000) {
       return viennaStopsCache.list;
     }
-    const stopsFile = path.join(process.cwd(), 'cache', 'vienna_stops.json');
+    const stopsFile = staticPath('vienna_stops.json');
     if (fs.existsSync(stopsFile)) {
       try {
         const raw = await fs.promises.readFile(stopsFile, 'utf8');
@@ -3166,7 +3194,7 @@ async function startServer() {
     if (viennaRoutesCache.list.length > 0 && (now - viennaRoutesCache.timestamp) < 3600000) {
       return viennaRoutesCache.list;
     }
-    const routesFile = path.join(process.cwd(), 'cache', 'vienna_routes.json');
+    const routesFile = staticPath('vienna_routes.json');
     if (fs.existsSync(routesFile)) {
       try {
         const raw = await fs.promises.readFile(routesFile, 'utf8');
@@ -3440,7 +3468,7 @@ async function startServer() {
       if (!viennaGtfsShapes) {
         try {
           viennaGtfsShapes = JSON.parse(fs.readFileSync(
-            path.join(process.cwd(), 'cache', 'vienna_shapes.json'), 'utf8'));
+            staticPath('vienna_shapes.json'), 'utf8'));
         } catch { viennaGtfsShapes = {}; }
       }
       const gtfs = viennaGtfsShapes[lineId]
@@ -3716,19 +3744,32 @@ async function startServer() {
   }
 
   async function bcnLoadStaticZip(cacheFile: string, url: string): Promise<AdmZip> {
-    const filePath = path.join(process.cwd(), 'cache', cacheFile);
+    // cache/ locally, /tmp on serverless (read-only FS elsewhere);
+    // if even that fails, parse the downloaded zip from memory.
+    const candidates = [path.join(process.cwd(), 'cache', cacheFile), path.join('/tmp', cacheFile)];
+    let filePath = candidates.find(p => fs.existsSync(p)) || candidates[0];
     const age = Date.now() - fileMtimeMs(filePath);
     if (!fs.existsSync(filePath) || age > BCN_STATIC_MAX_AGE_MS) {
-      try {
-        const res = await bcnFetch(url, 60000);
+      const res = await bcnFetch(url, 60000).catch((err: any) => {
+        if (fs.existsSync(filePath)) {
+          console.warn(`[Barcelona] Static GTFS refresh failed for ${cacheFile}, using cached copy:`, err?.message);
+          return null;
+        }
+        throw err;
+      });
+      if (res) {
         const buf = Buffer.from(await res.arrayBuffer());
-        fs.mkdirSync(path.dirname(filePath), { recursive: true });
-        fs.writeFileSync(`${filePath}.tmp`, buf);
-        fs.renameSync(`${filePath}.tmp`, filePath);
         console.log(`[Barcelona] Downloaded static GTFS ${cacheFile} (${Math.round(buf.length / 1024)} KB)`);
-      } catch (err: any) {
-        if (!fs.existsSync(filePath)) throw err;
-        console.warn(`[Barcelona] Static GTFS refresh failed for ${cacheFile}, using cached copy:`, err?.message);
+        for (const target of candidates) {
+          try {
+            fs.mkdirSync(path.dirname(target), { recursive: true });
+            fs.writeFileSync(`${target}.tmp`, buf);
+            fs.renameSync(`${target}.tmp`, target);
+            filePath = target;
+            break;
+          } catch (_e) { /* try next location */ }
+        }
+        if (!fs.existsSync(filePath)) return new AdmZip(buf);
       }
     }
     return new AdmZip(filePath);
@@ -4127,7 +4168,7 @@ async function startServer() {
 
   function loadBarcelonaTmbStatic(): BcnTmbStatic | null {
     try {
-      const filePath = path.join(process.cwd(), 'cache', 'barcelona_tmb.json');
+      const filePath = staticPath('barcelona_tmb.json');
       const data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
       const stops = new Map<string, BcnStop>();
       for (const [id, v] of Object.entries<any>(data.stops || {})) {
@@ -4163,7 +4204,8 @@ async function startServer() {
   function ensureBarcelonaTmbStatic(): BcnTmbStatic | null {
     if (!bcnTmbStatic) loadBarcelonaTmbStatic();
     const stale = !bcnTmbStatic || Date.now() - bcnTmbStatic.generatedAt > BCN_STATIC_MAX_AGE_MS;
-    if (stale && !bcnTmbBuildInFlight) {
+    if (stale && !bcnTmbBuildInFlight && !process.env.VERCEL
+        && fs.existsSync(path.join(process.cwd(), 'scripts', 'build_barcelona_tmb.py'))) {
       bcnTmbBuildInFlight = true;
       const script = path.join(process.cwd(), 'scripts', 'build_barcelona_tmb.py');
       console.log('[Barcelona] Rebuilding TMB static cache in background...');
