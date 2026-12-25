@@ -1,0 +1,339 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&family=Lexend:wght@300;400;500;600;700;800&family=Outfit:wght@300;400;500;600;700;800;900&family=Sofia+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,300;1,400;1,500;1,600;1,700;1,800;1,900&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+
+.font-sofia {
+  font-family: 'Sofia Sans', sans-serif;
+}
+
+.keep-font-sans {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
+}
+
+#albatrosova_app {
+  font-family: var(--custom-app-font, 'Inter', sans-serif) !important;
+}
+
+#albatrosova_app .font-sans {
+  font-family: var(--custom-app-font, 'Inter', sans-serif) !important;
+}
+
+/* Custom scrollbars customized per theme */
+
+/* 1. Light Theme Scrollbars */
+.theme-light .custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 #f1f5f9;
+}
+.theme-light .custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.theme-light .custom-scrollbar::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 4px;
+}
+.theme-light .custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+.theme-light .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* 2. Dark Theme Scrollbars (Default) */
+.theme-dark .custom-scrollbar,
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #3f4251 #16181e;
+}
+.theme-dark .custom-scrollbar::-webkit-scrollbar,
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.theme-dark .custom-scrollbar::-webkit-scrollbar-track,
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: #16181e;
+  border-radius: 4px;
+}
+.theme-dark .custom-scrollbar::-webkit-scrollbar-thumb,
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #3f4251;
+  border-radius: 4px;
+}
+.theme-dark .custom-scrollbar::-webkit-scrollbar-thumb:hover,
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #505467;
+}
+
+/* 3. Midnight Theme Scrollbars */
+.theme-midnight .custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #27272a #000000;
+}
+.theme-midnight .custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.theme-midnight .custom-scrollbar::-webkit-scrollbar-track {
+  background: #000000;
+  border-radius: 4px;
+}
+.theme-midnight .custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #27272a;
+  border-radius: 4px;
+}
+.theme-midnight .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #3f3f46;
+}
+
+/* 4. Gray Theme Scrollbars */
+.theme-gray .custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #64748b #334155;
+}
+.theme-gray .custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.theme-gray .custom-scrollbar::-webkit-scrollbar-track {
+  background: #334155;
+  border-radius: 4px;
+}
+.theme-gray .custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #64748b;
+  border-radius: 4px;
+}
+.theme-gray .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* 5. Retro / Historic Vehicle Scrollbars (Overrides any global light theme) */
+.theme-light .retro-scrollbar,
+.theme-dark .retro-scrollbar,
+.theme-midnight .retro-scrollbar,
+.theme-gray .retro-scrollbar,
+.retro-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #8b4513 #251207 !important;
+}
+.theme-light .retro-scrollbar::-webkit-scrollbar,
+.theme-dark .retro-scrollbar::-webkit-scrollbar,
+.theme-midnight .retro-scrollbar::-webkit-scrollbar,
+.theme-gray .retro-scrollbar::-webkit-scrollbar,
+.retro-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.theme-light .retro-scrollbar::-webkit-scrollbar-track,
+.theme-dark .retro-scrollbar::-webkit-scrollbar-track,
+.theme-midnight .retro-scrollbar::-webkit-scrollbar-track,
+.theme-gray .retro-scrollbar::-webkit-scrollbar-track,
+.retro-scrollbar::-webkit-scrollbar-track {
+  background: #251207 !important;
+  border-radius: 4px;
+}
+.theme-light .retro-scrollbar::-webkit-scrollbar-thumb,
+.theme-dark .retro-scrollbar::-webkit-scrollbar-thumb,
+.theme-midnight .retro-scrollbar::-webkit-scrollbar-thumb,
+.theme-gray .retro-scrollbar::-webkit-scrollbar-thumb,
+.retro-scrollbar::-webkit-scrollbar-thumb {
+  background: #8b4513 !important;
+  border-radius: 4px;
+}
+.theme-light .retro-scrollbar::-webkit-scrollbar-thumb:hover,
+.theme-dark .retro-scrollbar::-webkit-scrollbar-thumb:hover,
+.theme-midnight .retro-scrollbar::-webkit-scrollbar-thumb:hover,
+.theme-gray .retro-scrollbar::-webkit-scrollbar-thumb:hover,
+.retro-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #a0522d !important;
+}
+
+/* Custom theme-adaptive scrollbar for modal containers */
+.custom-modal-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.35) rgba(0, 0, 0, 0.2);
+}
+.custom-modal-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.custom-modal-scrollbar::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 4px;
+}
+.custom-modal-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.35);
+  border-radius: 4px;
+}
+.custom-modal-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.6);
+}
+
+@keyframes shimmer-gold {
+  0% {
+    background-position: 0% 50%;
+    box-shadow: 0 0 4px rgba(245, 158, 11, 0.4);
+  }
+  50% {
+    background-position: 100% 50%;
+    box-shadow: 0 0 16px rgba(245, 158, 11, 0.8), 0 0 24px rgba(245, 158, 11, 0.4);
+  }
+  100% {
+    background-position: 0% 50%;
+    box-shadow: 0 0 4px rgba(245, 158, 11, 0.4);
+  }
+}
+
+.shimmer-button {
+  background: linear-gradient(270deg, #78350f, #b45309, #d97706, #78350f);
+  background-size: 400% 400%;
+  animation: shimmer-gold 3s ease infinite;
+}
+
+@keyframes move-dash {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+.moving-dashed-line {
+  stroke-dasharray: 12, 8;
+  animation: move-dash 1.0s linear infinite !important;
+}
+
+/* Remove Leaflet tooltip default white bubble boxes and triangles */
+.leaflet-tooltip.bg-transparent,
+.leaflet-tooltip.custom-vehicle-tooltip,
+.leaflet-tooltip.custom-stop-tooltip,
+.custom-vehicle-tooltip,
+.custom-stop-tooltip {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+
+.leaflet-tooltip.bg-transparent::before,
+.leaflet-tooltip.bg-transparent::after,
+.leaflet-tooltip.custom-vehicle-tooltip::before,
+.leaflet-tooltip.custom-vehicle-tooltip::after,
+.leaflet-tooltip.custom-stop-tooltip::before,
+.leaflet-tooltip.custom-stop-tooltip::after,
+.custom-vehicle-tooltip::before,
+.custom-vehicle-tooltip::after,
+.custom-stop-tooltip::before,
+.custom-stop-tooltip::after {
+  display: none !important;
+  border: none !important;
+}
+
+/* Ensure Leaflet tooltips and vehicle speech bubbles inherit selected custom font */
+.leaflet-tooltip,
+.leaflet-tooltip *,
+.custom-vehicle-tooltip,
+.custom-vehicle-tooltip *,
+.leaflet-popup-content,
+.leaflet-popup-content * {
+  font-family: var(--custom-app-font, inherit) !important;
+}
+
+/* Custom Leaflet stop popup styling to match dark/light theme and avoid white default wrapper */
+.custom-stop-popup .leaflet-popup-content-wrapper,
+.custom-zdroj-popup .leaflet-popup-content-wrapper {
+  background: rgba(15, 23, 42, 0.95) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  color: #fff !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  border-radius: 1rem !important;
+  box-shadow: 0 12px 30px -4px rgba(0, 0, 0, 0.6), 0 4px 12px -2px rgba(0, 0, 0, 0.4) !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
+.theme-light .custom-stop-popup .leaflet-popup-content-wrapper,
+.theme-light .custom-zdroj-popup .leaflet-popup-content-wrapper {
+  background: rgba(255, 255, 255, 0.98) !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(0, 0, 0, 0.1) !important;
+  box-shadow: 0 12px 30px -4px rgba(0, 0, 0, 0.2) !important;
+}
+
+.custom-stop-popup .leaflet-popup-content,
+.custom-zdroj-popup .leaflet-popup-content {
+  margin: 0 !important;
+  line-height: inherit !important;
+}
+
+.custom-stop-popup .leaflet-popup-tip,
+.custom-zdroj-popup .leaflet-popup-tip {
+  background: rgba(15, 23, 42, 0.95) !important;
+  box-shadow: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+}
+
+.theme-light .custom-stop-popup .leaflet-popup-tip,
+.theme-light .custom-zdroj-popup .leaflet-popup-tip {
+  background: rgba(255, 255, 255, 0.98) !important;
+  border: 1px solid rgba(0, 0, 0, 0.1) !important;
+}
+
+.custom-stop-popup a.leaflet-popup-close-button,
+.custom-zdroj-popup a.leaflet-popup-close-button {
+  color: #94a3b8 !important;
+  padding: 6px 8px 0 0 !important;
+}
+.custom-stop-popup a.leaflet-popup-close-button:hover,
+.custom-zdroj-popup a.leaflet-popup-close-button:hover {
+  color: #fff !important;
+}
+.theme-light .custom-stop-popup a.leaflet-popup-close-button:hover,
+.theme-light .custom-zdroj-popup a.leaflet-popup-close-button:hover {
+  color: #000 !important;
+}
+
+@keyframes map-pulse-ring {
+  0% {
+    transform: scale(0.5);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+.map-pulsing-highlight {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  animation: map-pulse-ring 1.5s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+}
+
+/* Hide native Leaflet attribution to avoid double copyright watermarks on the map */
+.leaflet-control-attribution {
+  display: none !important;
+}
+
+/* Remove default background, border and fix clipping for Leaflet's divIcon markers and custom hovers/popups */
+.leaflet-div-icon,
+.custom-vehicle-icon,
+.custom-stop-icon,
+.custom-sim-marker,
+.zdroj-marker-icon,
+.custom-user-icon,
+.custom-biletomat-icon,
+.custom-city-pill-icon,
+.custom-vertex-icon,
+.custom-midpoint-icon {
+  background: transparent !important;
+  border: none !important;
+  overflow: visible !important;
+}
+
+.leaflet-marker-icon {
+  overflow: visible !important;
+}

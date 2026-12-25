@@ -1,0 +1,7 @@
+{
+  "name": "Albatrosova — Zagraniczny Transport Publiczny",
+  "description": "Międzynarodowy monitoring transportu publicznego w czasie rzeczywistym — Praga, Ostrawa, Rzym, Mediolan, Wiedeń, Barcelona",
+  "requestFramePermissions": [
+    "geolocation"
+  ]
+}
