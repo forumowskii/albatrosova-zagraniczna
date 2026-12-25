@@ -26,7 +26,6 @@ import { PolandFlag, CzechFlag, UKFlag, ItalyFlag, AustriaFlag, SpainFlag } from
 import { recordInviteCodeUsage } from './utils/deviceTelemetry';
 import LiveMap from './components/LiveMap';
 import Schedules from './components/Schedules';
-import CoWyjechalo from './components/CoWyjechalo';
 import Delays from './components/Delays';
 import Ustawienia from './components/Ustawienia';
 import AdminPanel from './components/AdminPanel';
@@ -37,7 +36,7 @@ import MaintenanceScreen from './components/MaintenanceScreen';
 import { OfflineBanner } from './components/OfflineBanner';
 import { ShapesDebugOverlay } from './components/ShapesDebugOverlay';
 import { shapeDebug } from './utils/shapeDebug';
-import ChangelogModal, { Changelog } from './components/ChangelogModal';
+type Changelog = { id: string; version?: string; date?: string; isDraft?: boolean; [k: string]: any };
 import { GlowingPipesBackground } from './components/GlowingPipesBackground';
 import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
 import { TelegramUserPortal } from './components/TelegramUserPortal';
@@ -310,7 +309,7 @@ const getTabFromPath = (path: string): 'map' | 'schedules' | 'new_schedules' | '
   if (p === '/departures' || p === '/odjazdy' || p === '/schedules') return 'schedules';
   if (p === '/lines' || p === '/linie' || p === '/new_schedules') return 'new_schedules';
   if (p === '/delays' || p === '/opoznienia') return 'delays';
-  if (p === '/co-wyjechalo' || p === '/cowyjechalo' || p === '/live') return 'cowyjechalo';
+  if (p === '/co-wyjechalo' || p === '/cowyjechalo' || p === '/live') return 'map';
   if (p === '/settings' || p === '/ustawienia') return 'settings';
   return 'map';
 };
@@ -2115,7 +2114,7 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
 
       // ONLY OPEN if definitively NOT read
       if (!isRead) {
-        setChangelogModalOpen(true);
+        setChangelogModalOpen(false);
       } else {
         setChangelogModalOpen(false);
       }
@@ -3437,19 +3436,6 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
               {t('opoznienia')}
             </button>
 
-            {selectedCity !== 'Praha' && selectedCity !== 'Roma' && selectedCity !== 'Milano' && selectedCity !== 'Wiedeń' && selectedCity !== 'Barcelona' && (
-              <button
-                onClick={() => {
-                  setActiveTab('cowyjechalo');
-                  setSidebarOpen(false);
-                  setShowLiveNotificationsModal(false);
-                }}
-                className={getMenuItemClass('cowyjechalo')}
-              >
-                <History className="h-5 w-5 shrink-0 stroke-[2.2]" />
-                {t('cowyjechalo')}
-              </button>
-            )}
 
             <button
               onClick={() => {
@@ -3561,38 +3547,8 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
       </aside>
 
       {/* Main Panel content display matching the selected sidebar tab */}
-      <main className={`flex-1 h-full relative overflow-hidden flex flex-col ${activeTab !== 'map' ? 'pt-[max(env(safe-area-inset-top,0px),26px)]' : 'pt-0'}`}>
+      <main className="flex-1 h-full relative overflow-hidden flex flex-col pt-0">
         
-        {/* Mobile Safe Area Glass Backdrop for non-map categories */}
-        {activeTab !== 'map' && (
-          <div 
-            className="absolute top-0 left-0 right-0 z-[1005] md:hidden pointer-events-none backdrop-blur-md border-b flex items-center justify-center overflow-hidden"
-            style={{ 
-              height: 'max(env(safe-area-inset-top, 0px), 26px)',
-              backgroundColor: theme === 'light' 
-                ? 'rgba(255, 255, 255, 0.95)' 
-                : theme === 'midnight' 
-                  ? 'rgba(0, 0, 0, 0.95)' 
-                  : theme === 'gray' 
-                    ? 'rgba(72, 80, 88, 0.95)' 
-                    : 'rgba(15, 23, 42, 0.95)',
-              borderColor: theme === 'light' 
-                ? 'rgba(226, 232, 240, 0.5)' 
-                : theme === 'midnight' 
-                  ? 'rgba(24, 24, 27, 0.5)' 
-                  : theme === 'gray' 
-                    ? 'rgba(95, 103, 112, 0.5)' 
-                    : 'rgba(30, 41, 59, 0.5)'
-            }}
-          >
-            <div className="flex items-center justify-center gap-1.5 pointer-events-auto select-none py-1">
-              <Bus className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-              <span className={`text-[11px] font-black tracking-widest lowercase font-mono ${theme === 'light' ? 'text-slate-900' : 'text-slate-100'}`}>
-                albatrosova
-              </span>
-            </div>
-          </div>
-        )}
 
         {/* Offline notification banner & popup */}
         <OfflineBanner onRetryConnection={() => window.location.reload()} />
@@ -4165,21 +4121,6 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
                   />
                 )}
 
-                {activeTab === 'cowyjechalo' && selectedCity !== 'Praha' && selectedCity !== 'Roma' && selectedCity !== 'Milano' && selectedCity !== 'Wiedeń' && selectedCity !== 'Barcelona' && (
-                  <CoWyjechalo
-                    vehicles={allVehicles}
-                    stops={stops}
-                    onSelectLine={setSelectedLineId}
-                    onSelectVehicleId={setSelectedVehicleId}
-                    onNavigateToMap={() => setActiveTab('map')}
-                    onToggleSidebar={() => setSidebarOpen(true)}
-                    theme={theme}
-                    language={language}
-                    mode="new"
-                    showBrigadeNumber={showBrigadeNumber}
-                    selectedCity={selectedCity}
-                  />
-                )}
 
                 {activeTab === 'delays' && (
                   <Delays
@@ -4269,8 +4210,6 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
                     onHideDepartedDelayChange={handleHideDepartedDelayChange}
                     mapPresets={mapPresets}
                     onApplyPreset={handleApplyPreset}
-                    changelogVersion={changelogs.length > 0 ? changelogs[0].version : null}
-                    onOpenChangelog={() => setChangelogModalOpen(true)}
                   />
                 )}
               </motion.div>
@@ -4733,25 +4672,6 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
         />
       )}
 
-      {/* Changelog Modal */}
-      {changelogModalOpen && (
-        <ChangelogModal
-          isOpen={changelogModalOpen}
-          onClose={() => {
-            const valid = [...changelogs].filter(c => !c.isDraft);
-            valid.sort((a, b) => getChangelogTimestamp(b) - getChangelogTimestamp(a));
-            if (valid[0]) {
-              handleMarkChangelogAsRead(valid[0].id);
-            } else {
-              setChangelogModalOpen(false);
-            }
-          }}
-          changelogs={changelogs}
-          language={language}
-          theme={theme}
-          onMarkAsRead={handleMarkChangelogAsRead}
-        />
-      )}
 
       {/* City Selection Panel Modal */}
       {cityModalOpen && (

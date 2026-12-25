@@ -1663,16 +1663,8 @@ function getEnrichedSpecs(v: Vehicle, firebasePhotos?: Record<string, any>, dumm
     }
   }
 
-  // Extract dummy photos ONLY if no Firebase photo
-  if (!hasFirebasePhoto) {
-    if (dummyMatch?.photos && Array.isArray(dummyMatch.photos) && dummyMatch.photos.length > 0) {
-      photos = dummyMatch.photos.filter((p: any) => p && p.url);
-    } else if (dummyMatch?.photoUrl) {
-      photos = [{ url: dummyMatch.photoUrl, copyright: dummyMatch.photoCopyright || '' }];
-    } else if ((v as any).photoUrl) {
-      photos = [{ url: (v as any).photoUrl, copyright: (v as any).photoCopyright || '' }];
-    }
-  }
+  // Photos: only an exact photo of this specific vehicle (Firebase, keyed by
+  // side number). Generic model photos show a different vehicle — no photo instead.
 
   // If this is a dummy vehicle match or dummy vehicle
   if (dummyMatch || v.isDummy) {
@@ -1736,14 +1728,7 @@ function getEnrichedSpecs(v: Vehicle, firebasePhotos?: Record<string, any>, dumm
   // If a Firebase photo is added, hide the API photo
   const apiPhotoHidden = hasFirebasePhoto && hasApiPhoto;
 
-  let finalPhotos = photos;
-  if (!hasFirebasePhoto && (!finalPhotos || finalPhotos.length === 0)) {
-    if (apiSpecs.photos && apiSpecs.photos.length > 0) {
-      finalPhotos = apiSpecs.photos;
-    } else if (apiSpecs.photo) {
-      finalPhotos = [{ url: apiSpecs.photo, copyright: apiSpecs.carrier || '' }];
-    }
-  }
+  const finalPhotos = photos;
 
   return {
     sideNumber: cleanSideNumber(v.sideNumber),
