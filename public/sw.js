@@ -1,6 +1,6 @@
-const CACHE_NAME = 'albatrosova-app-v4';
-const API_CACHE_NAME = 'albatrosova-api-v4';
-const MAP_TILE_CACHE = 'albatrosova-map-tiles-v4';
+const CACHE_NAME = 'albatrosova-app-v5';
+const API_CACHE_NAME = 'albatrosova-api-v5';
+const MAP_TILE_CACHE = 'albatrosova-map-tiles-v5';
 
 // Static App Shell assets to pre-cache
 const SCOPE = self.registration.scope;
@@ -80,6 +80,7 @@ self.addEventListener('fetch', (event) => {
     // For live positions and real departures: network first, fallback to cache
     if (
       url.pathname.includes('positions') ||
+      url.pathname.includes('vehicles') ||
       url.pathname.includes('departures') ||
       url.pathname.includes('real-departures')
     ) {

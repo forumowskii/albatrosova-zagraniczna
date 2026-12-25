@@ -2385,6 +2385,13 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
     setSelectedLineId(null);
     setSelectedStop(null);
     setSelectedVehicleId(null);
+    // Clear previous city's stops immediately and ignore late
+    // responses from a city the user already switched away from.
+    setStops({});
+    const cityToken = ((window as any).__albatrosovaCityToken =
+      ((window as any).__albatrosovaCityToken || 0) + 1);
+    const isCurrentCity = () =>
+      (window as any).__albatrosovaCityToken === cityToken;
     
     if (selectedCity === 'Praha') {
       if (activeTab === 'cowyjechalo') {
@@ -2394,6 +2401,7 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
       fetch('/api/golemio/stops')
         .then(res => res.json())
         .then(data => {
+          if (!isCurrentCity()) return;
           if (data && data.stops) {
             const map: Record<string, TransitStop> = {};
             const stopList = Array.isArray(data.stops) ? data.stops : Object.values(data.stops);
@@ -2409,6 +2417,7 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
       fetch('/api/golemio/routes')
         .then(res => res.json())
         .then(data => {
+          if (!isCurrentCity()) return;
           if (data && Array.isArray(data.routes)) {
             const prgLines: Record<string, any> = {};
             data.routes.forEach((r: any) => {
@@ -2437,6 +2446,7 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
       fetch('/api/rome/stops')
         .then(res => res.json())
         .then(data => {
+          if (!isCurrentCity()) return;
           if (data && Array.isArray(data.stops)) {
             const map: Record<string, TransitStop> = {};
             data.stops.forEach((s: any) => {
@@ -2450,6 +2460,7 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
       fetch('/api/rome/routes')
         .then(res => res.json())
         .then(data => {
+          if (!isCurrentCity()) return;
           if (data && Array.isArray(data.routes)) {
             const rmLines: Record<string, any> = {};
             data.routes.forEach((r: any) => {
@@ -2478,6 +2489,7 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
       fetch('/api/milano/stops')
         .then(res => res.json())
         .then(data => {
+          if (!isCurrentCity()) return;
           if (data && Array.isArray(data.stops)) {
             const map: Record<string, TransitStop> = {};
             data.stops.forEach((s: any) => {
@@ -2492,6 +2504,7 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
       fetch('/api/milano/routes')
         .then(res => res.json())
         .then(data => {
+          if (!isCurrentCity()) return;
           if (data && Array.isArray(data.routes)) {
             const miLines: Record<string, any> = {};
             data.routes.forEach((r: any) => {
@@ -2520,6 +2533,7 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
       fetch('/api/ostrava/stops')
         .then(res => res.json())
         .then(data => {
+          if (!isCurrentCity()) return;
           if (data && Array.isArray(data.stops)) {
             const map: Record<string, TransitStop> = {};
             data.stops.forEach((s: any) => {
@@ -2534,6 +2548,7 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
       fetch('/api/ostrava/routes')
         .then(res => res.json())
         .then(data => {
+          if (!isCurrentCity()) return;
           if (data && Array.isArray(data.routes)) {
             const ostLines: Record<string, any> = {};
             data.routes.forEach((r: any) => {
@@ -2562,6 +2577,7 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
       fetch('/api/vienna/stops')
         .then(res => res.json())
         .then(data => {
+          if (!isCurrentCity()) return;
           if (data && Array.isArray(data.stops) && data.stops.length > 0) {
             const map: Record<string, TransitStop> = {};
             data.stops.forEach((s: any) => {
@@ -2583,6 +2599,7 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
       fetch('/api/vienna/routes')
         .then(res => res.json())
         .then(data => {
+          if (!isCurrentCity()) return;
           if (data && Array.isArray(data.routes) && data.routes.length > 0) {
             const wienLines: Record<string, any> = {};
             data.routes.forEach((r: any) => {
@@ -2647,6 +2664,7 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
       fetch('/api/barcelona/stops')
         .then(res => res.json())
         .then(data => {
+          if (!isCurrentCity()) return;
           if (data && Array.isArray(data.stops)) {
             const map: Record<string, TransitStop> = {};
             data.stops.forEach((st: any) => { if (st && st.id) map[String(st.id)] = st; });
@@ -2657,6 +2675,7 @@ const getChangelogTimestamp = (c: { id: string; version?: string; date?: string 
       fetch('/api/barcelona/routes')
         .then(res => res.json())
         .then(data => {
+          if (!isCurrentCity()) return;
           if (data && Array.isArray(data.routes)) {
             const bcnLines: Record<string, any> = {};
             data.routes.forEach((r: any) => {

@@ -5821,6 +5821,9 @@ export default function LiveMap({
       return;
     }
 
+    // Foreign version: /api/stop-timetable (Polish endpoint) does not
+    // exist here; departures load on stop click from the city API.
+    return;
     inProgressPreloadsRef.current.add(targetStopId);
 
     fetch(`/api/stop-timetable?stopId=${encodeURIComponent(targetStopId)}&quick=true&exact=true`)
@@ -6008,6 +6011,52 @@ export default function LiveMap({
               }
             }
           }
+        } else {
+          // Roma / Milano / Barcelona / Praha: city departures API.
+          // (Previously only Vienna+Ostrava were fetched, so every
+          // other city showed an empty stop panel.)
+          const city = selectedStop.cityName || selectedCity;
+          let url: string | null = null;
+          if (city === 'Roma' || rawId.startsWith('RM_')) {
+            url = `/api/rome/departures?stopId=${encodeURIComponent(rawId)}`;
+          } else if (city === 'Milano' || rawId.startsWith('MILANO_STOP_')) {
+            const code = (selectedStop as any).code || rawId.replace(/^MILANO_STOP_/i, '');
+            url = `/api/milano/departures?stopId=${encodeURIComponent(code)}`;
+          } else if (city === 'Barcelona' || rawId.startsWith('BCN_')) {
+            url = `/api/barcelona/departures?stopId=${encodeURIComponent(rawId)}`;
+          } else if (city === 'Praha') {
+            url = `/api/golemio/departures?ids=${encodeURIComponent(rawId)}&name=${encodeURIComponent(selectedStop.name || '')}`;
+          }
+          if (url) {
+            const resCity = await fetch(url).catch(() => null);
+            const cData = resCity ? await resCity.json().catch(() => null) : null;
+            if (cData && Array.isArray(cData.departures)) {
+              const nowMs = Date.now();
+              deps = cData.departures.map((d: any) => {
+                const minutes = typeof d.minutesUntil === 'number' ? d.minutesUntil
+                  : (typeof d.countdown === 'number' ? d.countdown
+                  : (typeof d.waitMinutes === 'number' ? d.waitMinutes : null));
+                const estIso = minutes !== null
+                  ? new Date(nowMs + minutes * 60000).toISOString() : undefined;
+                return {
+                  ...d,
+                  routeShortName: d.routeShortName || d.line || d.lineId || '',
+                  headsign: d.headsign || d.destination || d.direction || d.description || '',
+                  departureTime: d.time || d.predictedTime || d.scheduledTime
+                    || (estIso ? estIso.slice(11, 16) : ''),
+                  estimatedTime: estIso,
+                  theoreticalTime: estIso,
+                  delayInSeconds: typeof d.delaySeconds === 'number' ? d.delaySeconds
+                    : (typeof d.delayMinutes === 'number' ? d.delayMinutes * 60 : 0),
+                  countdown: minutes,
+                  minutesUntil: minutes
+                };
+              });
+            }
+            if (deps.length === 0 && cData && (cData.message || cData.error)) {
+              setRealDeparturesError(String(cData.message || cData.error));
+            }
+          }
         }
         setRealDepartures(deps);
         updateCache(selectedStop.id, { realDepartures: deps });
@@ -6081,6 +6130,12 @@ export default function LiveMap({
             }
           }
         }
+
+        // Roma/Milano/Barcelona/Praha have no static timetable endpoint
+        // here; the realtime departures already loaded are the board.
+        // (Polish /api/stoptimes-schedule + /api/stop-timetable do not
+        // exist in the foreign server and only produced 404s.)
+        return;
 
         let data: any = null;
         let stoptimesData: any = null;
@@ -11959,7 +12014,7 @@ export default function LiveMap({
                   >
                   {displayedDepartures.length === 0 ? (
                     <div className="text-center py-8 text-zinc-500 text-xs font-semibold">
-                      {language === 'pl' ? 'Brak zaplanowanych odjazdów w najbliższym czasie.' : 'No scheduled departures in the near future.'}
+                      {realDeparturesError || (language === 'pl' ? 'Brak zaplanowanych odjazdów w najbliższym czasie.' : 'No scheduled departures in the near future.')}
                     </div>
                   ) : (
                     <>

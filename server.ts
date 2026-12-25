@@ -602,11 +602,12 @@ async function startServer() {
   app.get('/api/golemio/stops', async (req, res) => {
     try {
       const list = await ensurePragueStops();
-      res.json({ success: true, count: list.length, stops: pragueStopsCache.data, list: list });
+      // List only: map+list doubled payload to ~7.8 MB, stalling phones.
+      res.json({ success: true, count: list.length, stops: list });
     } catch (err: any) {
       console.error('[Golemio] Error fetching Prague stops:', err);
       if (pragueStopsCache.list.length > 0) {
-        if (!res.headersSent) { return res.json({ success: true, count: pragueStopsCache.list.length, stops: pragueStopsCache.data, list: pragueStopsCache.list }); }
+        if (!res.headersSent) { return res.json({ success: true, count: pragueStopsCache.list.length, stops: pragueStopsCache.list }); }
       }
       res.status(500).json({ success: false, error: err.message });
     }
@@ -3615,14 +3616,19 @@ async function startServer() {
   //   live TMB buses; joined with the ATM simplified static GTFS subset
   //   (cache/barcelona_tmb.json, built by scripts/build_barcelona_tmb.py)
   //   the position is ESTIMATED the same way as AMB. Never GPS.
-  // TMB metro/trams: no public realtime feed — deliberately NOT simulated.
+  // TRAM (Trambaix/Trambesos): TRAM Open Data GTFS-RT TripUpdates +
+  // ActiveVehicles work without auth, but carry no coordinates (the
+  // documented VehiclePosition feed, Trambesos only, needs OAuth2
+  // registration) — tram position is ESTIMATED between stops from
+  // predicted times, joined with data/barcelona_tram.json.
+  // TMB metro: no public realtime positions — deliberately NOT simulated.
   // Static GTFS zips are cached in cache/ and refreshed once a day.
   // ==========================================
   const BCN_BBOX = { minLat: 41.0, maxLat: 41.8, minLng: 1.6, maxLng: 2.6 };
   const BCN_STATIC_MAX_AGE_MS = 24 * 60 * 60 * 1000;
   const BCN_VEHICLES_CACHE_MS = 10000;
   const BCN_CGIM_URL = 'https://t-mobilitat.cat/opendata/trip_updates/json/user/token/open';
-  const BCN_NOTE = 'Barcelona: Renfe Rodalies + FGC trains show reported positions (GPS); AMB metropolitan buses and TMB city buses are estimated from GTFS-RT TripUpdates predictions (not GPS). TMB metro/trams have no public realtime feed and are not shown.';
+  const BCN_NOTE = 'Barcelona: Renfe Rodalies + FGC trains show reported positions (GPS); AMB/TMB buses and TRAM trams are estimated from GTFS-RT TripUpdates predictions (not GPS — TRAM VehiclePosition needs OAuth2 registration). TMB metro has no public realtime positions and is not shown.';
 
   type BcnRoute = { routeId: string; line: string; longName: string; type: string; color: string; agencyId: string };
   type BcnTrip = { routeId: string; headsign: string; directionId: string; shapeId: string };
@@ -3646,7 +3652,8 @@ async function startServer() {
     renfe: { vehicles: [], timestamp: 0 },
     fgc: { vehicles: [], timestamp: 0 },
     amb: { vehicles: [], timestamp: 0 },
-    tmb: { vehicles: [], timestamp: 0 }
+    tmb: { vehicles: [], timestamp: 0 },
+    tram: { vehicles: [], timestamp: 0 }
   };
   // Last reported position per GPS vehicle, to derive bearing/speed between polls.
   const bcnPrevPositions = new Map<string, { lat: number; lng: number; ts: number; bearing: number | null }>();
@@ -4442,7 +4449,130 @@ async function startServer() {
     return vehicles.filter(v => (seen.has(v.id) ? false : (seen.add(v.id), true)));
   }
 
-  // API: Barcelona Vehicles (Renfe + FGC GPS, AMB + TMB estimated; partial
+
+  // TRAM static subset (data/barcelona_tram.json, built by
+  // scripts/build_barcelona_tram.py from the ATM static GTFS).
+  interface BcnTramStatic {
+    routes: Map<string, { line: string; longName: string; color: string }>;
+    stops: Map<string, BcnStop>;
+    patterns: { routeId: string; directionId: string; stops: [number, string][]; shape: [number, number][] }[];
+  }
+  let bcnTramStatic: BcnTramStatic | null = null;
+  function ensureBarcelonaTramStatic(): BcnTramStatic | null {
+    if (bcnTramStatic) return bcnTramStatic;
+    try {
+      const data = JSON.parse(fs.readFileSync(staticPath('barcelona_tram.json'), 'utf8'));
+      const stops = new Map<string, BcnStop>();
+      for (const [id, v] of Object.entries<any>(data.stops || {})) {
+        stops.set(id, { id, name: v[0], lat: v[1], lng: v[2] });
+      }
+      bcnTramStatic = {
+        routes: new Map(Object.entries(data.routes || {})),
+        stops,
+        patterns: data.patterns || []
+      };
+    } catch (err: any) {
+      console.warn('[Barcelona] TRAM static cache unreadable:', err?.message);
+    }
+    return bcnTramStatic;
+  }
+
+  // TRAM GTFS-RT TripUpdates for both networks (1=Trambaix T1-T3,
+  // 2=Trambesos T4-T6), cached 30 s. Entities carry predicted
+  // arrival/departure per stop code, no coordinates.
+  let bcnTramTuCache: { entities: { network: number; entity: any }[]; fetchedAt: number } | null = null;
+  let bcnTramTuInFlight: Promise<{ network: number; entity: any }[]> | null = null;
+  async function ensureBarcelonaTramTu(): Promise<{ network: number; entity: any }[]> {
+    const fresh = bcnTramTuCache && Date.now() - bcnTramTuCache.fetchedAt < 30000;
+    if (!fresh && !bcnTramTuInFlight) {
+      bcnTramTuInFlight = (async () => {
+        const out: { network: number; entity: any }[] = [];
+        await Promise.all([1, 2].map(async (network) => {
+          const res = await bcnFetch(`https://opendata.tram.cat/api/v1/gtfsrealtime?networkId=${network}`, 10000);
+          const feed = GtfsRealtimeBindings.transit_realtime.FeedMessage.decode(
+            new Uint8Array(await res.arrayBuffer()));
+          for (const entity of feed.entity || []) {
+            if (entity.tripUpdate?.trip?.routeId) out.push({ network, entity });
+          }
+        }));
+        bcnTramTuCache = { entities: out, fetchedAt: Date.now() };
+        return out;
+      })()
+        .catch((err: any) => {
+          console.warn('[Barcelona] TRAM TripUpdates fetch failed:', err?.message);
+          if (!bcnTramTuCache) throw err;
+          return bcnTramTuCache.entities;
+        })
+        .finally(() => { bcnTramTuInFlight = null; });
+    }
+    if (bcnTramTuCache) return bcnTramTuCache.entities;
+    return bcnTramTuInFlight!;
+  }
+
+  async function fetchBarcelonaTram(): Promise<any[]> {
+    const tram = ensureBarcelonaTramStatic();
+    if (!tram) throw new Error('TRAM static cache unavailable');
+    const entities = await ensureBarcelonaTramTu();
+    const nowSec = Math.floor(Date.now() / 1000);
+    const vehicles: any[] = [];
+    for (const { network, entity } of entities) {
+      const tu = entity.tripUpdate;
+      const routeNum = String(tu.trip.routeId || '').trim();
+      const routeId = `${network === 1 ? 'TBX' : 'TBS'}_${routeNum}`;
+      const route = tram.routes.get(routeId);
+      if (!route) continue;
+      const prefix = network === 1 ? 'TBX_' : 'TBS_';
+      const updates = (tu.stopTimeUpdate || [])
+        .map((u: any) => ({
+          stop: tram.stops.get(prefix + String(u.stopId || '')),
+          arr: Number(u.arrival?.time || 0),
+          dep: Number(u.departure?.time || u.arrival?.time || 0)
+        }))
+        .filter((u: any) => u.stop && u.dep > 0)
+        .sort((a: any, b: any) => a.dep - b.dep);
+      if (updates.length === 0) continue;
+      if (updates[0].dep > nowSec + 300 || updates[updates.length - 1].arr < nowSec - 300) continue;
+      let fromStop = updates[0].stop;
+      let toStop = updates[0].stop;
+      let frac = 0;
+      let segmentSec = 0;
+      const nextIdx = updates.findIndex((u: any) => u.arr >= nowSec);
+      if (nextIdx > 0) {
+        const prev = updates[nextIdx - 1];
+        const next = updates[nextIdx];
+        fromStop = prev.stop; toStop = next.stop;
+        segmentSec = Math.max(1, next.arr - prev.dep);
+        frac = Math.min(1, Math.max(0, (nowSec - prev.dep) / segmentSec));
+      } else if (nextIdx === -1) {
+        fromStop = toStop = updates[updates.length - 1].stop;
+      }
+      const lat = fromStop.lat + (toStop.lat - fromStop.lat) * frac;
+      const lng = fromStop.lng + (toStop.lng - fromStop.lng) * frac;
+      if (!bcnInBbox(lat, lng)) continue;
+      const pattern = tram.patterns.find(p => p.routeId === routeId);
+      const distM = bcnDistanceM(fromStop.lat, fromStop.lng, toStop.lat, toStop.lng);
+      const headsign = updates[updates.length - 1].stop.name;
+      vehicles.push(bcnVehicle({
+        id: `BCN_TRAM_${entity.id || tu.trip.tripId}`,
+        lineId: route.line, line: route.line, routeId, tripId: String(tu.trip.tripId || ''),
+        type: 'tram', vehicleType: 'tram', model: 'TRAM Citadis',
+        sideNumber: '', speed: segmentSec > 0 && distM > 0
+          ? Math.min(70, Math.round((distM / segmentSec) * 3.6)) : 0,
+        direction: headsign, headsign, destination: headsign,
+        bearing: shapeBearingAt(pattern?.shape, lat, lng)
+          ?? (distM > 20 ? bcnBearing(fromStop.lat, fromStop.lng, toStop.lat, toStop.lng) : null),
+        lat, lng, carrier: 'TRAM', operator: 'TRAM',
+        companyCode: 'TRAM', organizerCode: 'TRAM', customColor: route.color,
+        source: 'tram', sourceQuality: 'estimated',
+        lastStopName: fromStop.name, nextStopName: toStop.name,
+        updatedAt: new Date().toISOString()
+      }));
+    }
+    const seen = new Set<string>();
+    return vehicles.filter(v => (seen.has(v.id) ? false : (seen.add(v.id), true)));
+  }
+
+  // API: Barcelona Vehicles (Renfe + FGC GPS, AMB + TMB + TRAM estimated; partial
   // results on upstream errors, per-source status included).
   // Stale-while-revalidate + per-source deadline: Renfe
   // vehicle_positions currently hangs until its timeout (15 s), which
@@ -4450,7 +4580,7 @@ async function startServer() {
   // gets 5 s; a slower source keeps loading in the background and
   // updates its cache for the next refresh, while the endpoint answers
   // from the last payload immediately.
-  const BCN_SOURCE_DEADLINE_MS = 5000;
+  const BCN_SOURCE_DEADLINE_MS = 7000;
   let bcnVehiclesInFlight: Promise<any> | null = null;
   function refreshBarcelonaVehicles(): Promise<any> {
     if (bcnVehiclesInFlight) return bcnVehiclesInFlight;
@@ -4461,7 +4591,8 @@ async function startServer() {
         renfe: fetchBarcelonaRenfe(),
         fgc: fetchBarcelonaFgc(staticData),
         amb: fetchBarcelonaAmb(staticData),
-        tmb: fetchBarcelonaTmb()
+        tmb: fetchBarcelonaTmb(),
+        tram: fetchBarcelonaTram()
       };
       const sources: Record<string, any> = {};
       const allVehicles: any[] = [];
@@ -4480,7 +4611,7 @@ async function startServer() {
             new Promise<never>((_resolve, reject) =>
               setTimeout(() => reject(new Error(`source deadline ${BCN_SOURCE_DEADLINE_MS}ms`)), BCN_SOURCE_DEADLINE_MS))
           ]);
-          sources[name] = { ok: true, count: vehicles.length, sourceQuality: name === 'amb' || name === 'tmb' ? 'estimated' : 'gps', dataAgeSeconds: 0 };
+          sources[name] = { ok: true, count: vehicles.length, sourceQuality: name === 'renfe' || name === 'fgc' ? 'gps' : 'estimated', dataAgeSeconds: 0 };
           allVehicles.push(...vehicles);
           newestTs = Math.max(newestTs, bcnSourceCache[name].timestamp);
         } catch (err: any) {
@@ -4489,7 +4620,7 @@ async function startServer() {
           console.warn(`[Barcelona] ${name} upstream failed/slow:`, err?.message);
           sources[name] = {
             ok: false, count: usable ? cached.vehicles.length : 0,
-            sourceQuality: name === 'amb' || name === 'tmb' ? 'estimated' : 'gps',
+            sourceQuality: name === 'renfe' || name === 'fgc' ? 'gps' : 'estimated',
             cached: usable,
             dataAgeSeconds: cached.timestamp ? Math.round((Date.now() - cached.timestamp) / 1000) : null,
             error: String(err?.message || 'upstream error')
@@ -4512,7 +4643,7 @@ async function startServer() {
         count: allVehicles.length,
         gpsCount,
         estimatedCount,
-        counts: { renfe: sources.renfe.count, fgc: sources.fgc.count, amb: sources.amb.count, tmb: sources.tmb.count },
+        counts: { renfe: sources.renfe.count, fgc: sources.fgc.count, amb: sources.amb.count, tmb: sources.tmb.count, tram: sources.tram.count },
         sources,
         message: BCN_NOTE,
         vehicles: allVehicles
@@ -4560,6 +4691,14 @@ async function startServer() {
         }
       }
     }
+    const tram = ensureBarcelonaTramStatic();
+    if (tram) {
+      for (const s of tram.stops.values()) {
+        if (bcnInBbox(s.lat, s.lng)) {
+          stops.push({ id: `BCN_TRAM_${s.id}`, rawId: s.id, name: s.name, lat: s.lat, lng: s.lng, cityName: 'Barcelona', carrier: 'TRAM', type: 'tram' });
+        }
+      }
+    }
     return res.json({ success: true, count: stops.length, cityName: 'Barcelona', stops, message: BCN_NOTE });
   });
 
@@ -4578,6 +4717,8 @@ async function startServer() {
       });
     };
     if (tmb) for (const r of tmb.routes.values()) pushRoute(r.line, r.longName, 'bus', r.color, 'TMB');
+    const tram = ensureBarcelonaTramStatic();
+    if (tram) for (const r of tram.routes.values()) pushRoute(r.line, r.longName, 'tram', r.color, 'TRAM');
     if (staticData) {
       for (const r of staticData.fgcRoutes.values()) pushRoute(r.line, r.longName, r.type, r.color, 'FGC');
       for (const r of staticData.ambRoutes.values()) pushRoute(r.line, r.longName, r.type, r.color, staticData.ambAgencies.get(r.agencyId) || 'AMB');
@@ -4679,6 +4820,19 @@ async function startServer() {
         staticData.ambStops, staticData.ambShapes, 'BCN_AMB_')
         || findStatic(staticData.fgcTrips, staticData.fgcRoutes, staticData.fgcTripStops,
           staticData.fgcStops, staticData.fgcShapes, 'BCN_FGC_');
+    }
+    if (!out && lineId) {
+      const tram = ensureBarcelonaTramStatic();
+      const pattern = tram?.patterns.find(p => tram.routes.get(p.routeId)?.line === lineId);
+      if (tram && pattern) {
+        const stops = pattern.stops
+          .map(([, stopId]) => tram.stops.get(stopId))
+          .filter((s): s is BcnStop => Boolean(s))
+          .map(s => ({ id: `BCN_TRAM_${s.id}`, stopId: `BCN_TRAM_${s.id}`, name: s.name, stopName: s.name, lat: s.lat, lng: s.lng, cityName: 'Barcelona' }));
+        const path = pattern.shape.length >= 2 ? pattern.shape
+          : stops.map(s => [s.lat, s.lng] as [number, number]);
+        out = { path, stops, headsign: stops[stops.length - 1]?.name || lineId, line: lineId };
+      }
     }
     if (!out || out.path.length < 2) {
       return res.status(404).json({
@@ -4851,6 +5005,27 @@ async function startServer() {
       }
     } else if (stopId.startsWith('BCN_FGC_')) {
       jobs.push(addFgc(stopId.slice('BCN_FGC_'.length)));
+    } else if (stopId.startsWith('BCN_TRAM_')) {
+      const rawId = stopId.slice('BCN_TRAM_'.length); // TBX_1001 / TBS_2003
+      jobs.push((async () => {
+        const tram = ensureBarcelonaTramStatic();
+        if (!tram) throw new Error('TRAM static cache unavailable');
+        const entities = await ensureBarcelonaTramTu();
+        for (const { network, entity } of entities) {
+          const tu = entity.tripUpdate;
+          const routeId = `${network === 1 ? 'TBX' : 'TBS'}_${String(tu.trip.routeId || '').trim()}`;
+          const route = tram.routes.get(routeId);
+          if (!route) continue;
+          const prefix = network === 1 ? 'TBX_' : 'TBS_';
+          const updates = tu.stopTimeUpdate || [];
+          const match = updates.find((u: any) => prefix + String(u.stopId || '') === rawId);
+          if (!match) continue;
+          const time = Number(match.departure?.time || match.arrival?.time || 0);
+          const last = updates[updates.length - 1];
+          const headsign = tram.stops.get(prefix + String(last?.stopId || ''))?.name || route.line;
+          pushDep(route.line, headsign, time, null, 'tram', String(tu.trip.tripId || ''));
+        }
+      })());
     } else {
       return res.status(400).json({ success: false, message: 'Unknown Barcelona stopId' });
     }
